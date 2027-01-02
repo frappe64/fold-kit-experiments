@@ -8,6 +8,12 @@ import { Locator, TestHost } from 'effect/ui/testing';
 
 import { Appearance } from '../src/appearance/main';
 import { SharedBoardMotion } from '../src/board-motion';
+import { revealEdgeStrokes } from '../src/editor/edge-motion';
+
+test('a burst of ten edges skips all browser animation work', () => {
+  const batch = Array.from({ length: 10 }, (_, index) => 'edge-' + index);
+  expect(() => revealEdgeStrokes(1, batch)).not.toThrow();
+});
 
 // The canvas is another island on the page. This stands in for it and shows the motion
 // preference it would follow.

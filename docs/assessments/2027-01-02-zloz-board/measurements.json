@@ -1,0 +1,289 @@
+{
+  "description": "Local synthetic Teams board. The sample name identifies the viewport width. Capture and settled samples share the corresponding stress navigation.",
+  "keyboard": {
+    "chromium-320": {
+      "frames": [
+        [28, 186, "Opening diagram…", "c4", "0"],
+        [2226, 186, "Reconnecting…", "c4", "5"],
+        [2244, 186, "Saved", "c4", "5"],
+        [2376, 186, "Saved", "event-storming", "5"]
+      ],
+      "overlapPx": 15,
+      "documentWidth": 320
+    },
+    "chromium-390": {
+      "frames": [
+        [33, 182, "Opening diagram…", "c4", "0"],
+        [2233, 182, "Reconnecting…", "c4", "4"],
+        [2265, 142, "Saved", "c4", "4"],
+        [2367, 142, "Saved", "event-storming", "4"]
+      ],
+      "overlapPx": 0,
+      "documentWidth": 390
+    },
+    "firefox-320": {
+      "frames": [
+        [65, 186, "Opening diagram…", "c4", "0"],
+        [2298, 186, "Reconnecting…", "c4", "0"],
+        [2314, 186, "Reconnecting…", "c4", "5"],
+        [2333, 186, "Saved", "event-storming", "5"]
+      ],
+      "overlapPx": 15,
+      "documentWidth": 320
+    },
+    "firefox-390": {
+      "frames": [
+        [32, 182, "Opening diagram…", "c4", "0"],
+        [2238, 182, "Reconnecting…", "c4", "0"],
+        [2245, 182, "Reconnecting…", "c4", "4"],
+        [2262, 142, "Saved", "c4", "4"],
+        [2277, 142, "Saved", "event-storming", "4"]
+      ],
+      "overlapPx": 0,
+      "documentWidth": 390
+    }
+  },
+  "scans": {
+    "capture-320": {
+      "doc": [320, 740],
+      "surface": [0, 186, 320, 554],
+      "shifts": [
+        [
+          0.0005463005829414719,
+          false,
+          [
+            ["canvas-mode", 141, 141],
+            ["", 143, 143],
+            ["", 151.703125, 151.703125]
+          ]
+        ],
+        [
+          0.003039230848246896,
+          false,
+          [
+            ["canvas-mode", 141, 141],
+            ["", 151.703125, 151.703125]
+          ]
+        ],
+        [
+          0.0021800598634952517,
+          false,
+          [
+            ["board-menu", 53, 53],
+            ["board-menu", 53, 53]
+          ]
+        ]
+      ],
+      "small": [["Skip to canvas", [11, 689, 1, 1]]],
+      "clips": ["Select Order processing and inventory reservation boundary", "Skip to canvas"],
+      "violations": [],
+      "incomplete": ["color-contrast"]
+    },
+    "capture-390": {
+      "doc": [390, 740],
+      "surface": [0, 142, 390, 598],
+      "shifts": [
+        [
+          0.0002507142179861774,
+          false,
+          [
+            ["", 141, 141],
+            ["", 149.703125, 149.703125]
+          ]
+        ],
+        [
+          0.2572072329606113,
+          false,
+          [
+            ["zloz-ui-surface", 182, 142],
+            ["board-controls", 97, 97],
+            ["canvas-mode", 97, 97],
+            ["", 149.703125, 107.703125]
+          ]
+        ],
+        [
+          0.0017887670674832836,
+          false,
+          [
+            ["board-menu", 53, 53],
+            ["board-menu", 53, 53]
+          ]
+        ]
+      ],
+      "small": [["Skip to canvas", [51, 709, 1, 1]]],
+      "clips": ["Select Order processing and inventory reservation boundary", "Skip to canvas"],
+      "violations": [],
+      "incomplete": ["color-contrast"]
+    },
+    "settled-390": {
+      "doc": [390, 740],
+      "surface": [0, 142, 390, 598],
+      "shifts": [
+        [
+          0.0002507142179861774,
+          false,
+          [
+            ["", 141, 141],
+            ["", 149.703125, 149.703125]
+          ]
+        ],
+        [
+          0.2572072329606113,
+          false,
+          [
+            ["zloz-ui-surface", 182, 142],
+            ["board-controls", 97, 97],
+            ["canvas-mode", 97, 97],
+            ["", 149.703125, 107.703125]
+          ]
+        ],
+        [
+          0.0017887670674832836,
+          false,
+          [
+            ["board-menu", 53, 53],
+            ["board-menu", 53, 53]
+          ]
+        ]
+      ],
+      "small": [["Skip to canvas", [51, 709, 1, 1]]],
+      "clips": ["Select Order processing and inventory reservation boundary", "Skip to canvas"],
+      "violations": [],
+      "incomplete": ["color-contrast"]
+    },
+    "stress-1440": {
+      "doc": [1440, 900],
+      "surface": [0, 56, 1440, 844],
+      "shifts": [
+        [
+          0.00026726968396347737,
+          false,
+          [
+            ["board-session", 7.5, 7.5],
+            ["board-controls", 7.5, 7.5]
+          ]
+        ],
+        [
+          0.001904296875,
+          false,
+          [
+            ["board-session", 7.5, 7.5],
+            ["board-controls", 7.5, 7.5]
+          ]
+        ],
+        [
+          0.0004669797292952675,
+          false,
+          [
+            ["board-menu", 7.5, 7.5],
+            ["board-menu", 7.5, 7.5],
+            ["", 458, 522.5],
+            ["", 501, 565.5]
+          ]
+        ]
+      ],
+      "small": [["Skip to canvas", [1039, 862, 1, 1]]],
+      "clips": ["Select Order processing and inventory reservation boundary", "Skip to canvas"],
+      "violations": [],
+      "incomplete": ["color-contrast"]
+    },
+    "stress-320": {
+      "doc": [320, 740],
+      "surface": [0, 186, 320, 554],
+      "shifts": [
+        [
+          0.0005463005829414719,
+          false,
+          [
+            ["canvas-mode", 141, 141],
+            ["", 143, 143],
+            ["", 151.703125, 151.703125]
+          ]
+        ],
+        [
+          0.003039230848246896,
+          false,
+          [
+            ["canvas-mode", 141, 141],
+            ["", 151.703125, 151.703125]
+          ]
+        ],
+        [
+          0.0021800598634952517,
+          false,
+          [
+            ["board-menu", 53, 53],
+            ["board-menu", 53, 53]
+          ]
+        ]
+      ],
+      "small": [["Skip to canvas", [11, 689, 1, 1]]],
+      "clips": ["Select Order processing and inventory reservation boundary", "Skip to canvas"],
+      "violations": [],
+      "incomplete": ["color-contrast"]
+    },
+    "stress-390": {
+      "doc": [390, 740],
+      "surface": [0, 142, 390, 598],
+      "shifts": [
+        [
+          0.0002507142179861774,
+          false,
+          [
+            ["", 141, 141],
+            ["", 149.703125, 149.703125]
+          ]
+        ],
+        [
+          0.2572072329606113,
+          false,
+          [
+            ["zloz-ui-surface", 182, 142],
+            ["board-controls", 97, 97],
+            ["canvas-mode", 97, 97],
+            ["", 149.703125, 107.703125]
+          ]
+        ],
+        [
+          0.0017887670674832836,
+          false,
+          [
+            ["board-menu", 53, 53],
+            ["board-menu", 53, 53]
+          ]
+        ]
+      ],
+      "small": [["Skip to canvas", [51, 709, 1, 1]]],
+      "clips": ["Select Order processing and inventory reservation boundary", "Skip to canvas"],
+      "violations": [],
+      "incomplete": ["color-contrast"]
+    },
+    "stress-768": {
+      "doc": [768, 740],
+      "surface": [0, 142, 768, 598],
+      "shifts": [
+        [
+          0.00026395857871115746,
+          false,
+          [
+            ["", 99, 99],
+            ["", 97, 97]
+          ]
+        ],
+        [0.0012816609563054266, false, [["", 97, 97]]],
+        [
+          0.0010731413557722761,
+          false,
+          [
+            ["board-menu", 53, 53],
+            ["board-menu", 53, 53]
+          ]
+        ]
+      ],
+      "small": [["Skip to canvas", [367, 702, 1, 1]]],
+      "clips": ["Select Order processing and inventory reservation boundary", "Skip to canvas"],
+      "violations": [],
+      "incomplete": ["color-contrast"]
+    }
+  }
+}

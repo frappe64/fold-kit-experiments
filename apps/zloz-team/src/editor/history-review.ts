@@ -26,6 +26,7 @@ import {
 import { Html } from 'effect/ui/html';
 
 import { teamCanvasTheme } from '../appearance/canvas';
+import { preserveCameraCentre } from './bridge';
 import { routedEditor } from './ddd-routes';
 import { graphAt, type History } from './evolution';
 import { createConnectionsView } from './native-connections';
@@ -214,7 +215,12 @@ export function historyView<M>(
 
 export function navigateHistory(state: Review, event: EditorEvent): Review {
   const review = updateHistoryReview(state.review, event);
-  return review === state.review ? state : { ...state, review };
+  if (review === state.review) return state;
+  if (event.type !== 'SurfaceMeasured') return { ...state, review };
+  return {
+    ...state,
+    review: { ...review, editor: preserveCameraCentre(state.review.editor, review.editor) },
+  };
 }
 
 const playbackSymbols = [

@@ -40,6 +40,9 @@ For consumer-facing package work, read the relevant independent skill:
 `skills/effect-three/SKILL.md` for 3D scenes (core, Effect UI adapter, Rapier,
 troika). Load more than one only when the task uses those packages together. Their bundled examples work outside this repo.
 For the tech radar's content, editions or deploys, read `skills/tech-radar/SKILL.md`.
+For Zloz board design, interaction and accessibility work, use
+[`skills/zloz-design/SKILL.md`](skills/zloz-design/SKILL.md). It includes local
+review scenarios and optional specialist skills.
 
 1. Run `bun typecheck` — understand baseline errors before touching anything
 2. Run `bun run check` — understand baseline lint/format state

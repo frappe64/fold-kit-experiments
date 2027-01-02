@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 
 import { Schema } from 'effect';
 
-import { agentFocusBadges, peerLabel, worldPosition } from '../src/editor/agent-presence';
+import { agentFocusBadges, peerLabel, roster, worldPosition } from '../src/editor/agent-presence';
 import { Peer } from '../src/editor/main';
 
 const decodePeer = Schema.decodeUnknownSync(Peer);
@@ -14,6 +14,23 @@ const base = {
   cursor: null,
   seenAt: 1,
 };
+
+test('the roster separates agents and people even with shared names or actor ids', () => {
+  const peers = [
+    decodePeer(base),
+    decodePeer({ ...base, connectionId: 'tab' }),
+    decodePeer({ ...base, actorId: 'b', connectionId: 'other' }),
+    decodePeer({ ...base, kind: 'agent', connectionId: 'bot' }),
+  ];
+  const list = roster(peers, 'tab');
+  expect(list.summary).toBe('2 people · 1 agent');
+  expect(list.entries.map((row) => row.label)).toEqual([
+    'Ada (you) · 2 connections',
+    'Ada',
+    'Ada · agent',
+  ]);
+  expect(roster(peers.slice(1), 'tab').entries[0]?.label).toBe('Ada (you)');
+});
 
 test('a peer from a server without agent fields decodes as a person', () => {
   expect(decodePeer(base)).toMatchObject({ kind: 'person', status: null });
