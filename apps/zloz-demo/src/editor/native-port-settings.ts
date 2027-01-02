@@ -10,8 +10,8 @@ import {
   type Model,
 } from './model';
 import { architectureNativePanel } from './native-panel';
-import { settingCheckbox } from './native-settings';
 import { currentPreset } from './port-presets';
+import { settingCheckbox } from './setting-checkbox';
 
 const isReconnectLock = Schema.is(ReconnectLock);
 const isReconnectionSnap = Schema.is(ReconnectionSnap);

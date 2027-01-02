@@ -20,8 +20,8 @@ import type { Model } from './model';
 import { modelSessionBusy } from './model-sessions';
 import { nativeDetachedReview } from './native-detached-review';
 import { architectureNativePanel } from './native-panel';
-import { settingCheckbox } from './native-settings';
 import { receiptAllowsMessage } from './receipt-review';
+import { settingCheckbox } from './setting-checkbox';
 import type { Return } from './transition';
 export type PacketReviewPreview = Readonly<{
   scope: string;

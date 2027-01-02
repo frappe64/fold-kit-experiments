@@ -3,6 +3,7 @@ import { themePreferenceStorageKey } from '../editor/theme-preference';
 import '@fontsource-variable/inter/wght.css';
 import zlozMark from '../../../../docs/assets/zloz/final/mark.svg?raw';
 interface Props {
+  deferFont?: boolean;
   title?: string;
   heading?: string;
   mainLabel?: string;
@@ -19,7 +20,7 @@ const {
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang="en" data-defer-font={Astro.props.deferFont}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -82,7 +83,11 @@ const {
     --gold: #f5ce60;
     --coral: #fa8b79;
     --periwinkle: #b3c9fc;
-    --ui-font: 'Inter Variable', sans-serif;
+    --ui-font: 'Inter Variable', system-ui, sans-serif;
+  }
+  /* Keep the landing canvas ahead of the font on a constrained connection. */
+  :root[data-defer-font]:not(:has([data-flow-surface])) {
+    --ui-font: system-ui, sans-serif;
   }
   :root[data-flow-initial-color-scheme='dark']:not(:has([data-flow-workbench-color-scheme])),
   :root:has([data-flow-workbench-color-scheme='dark']) {

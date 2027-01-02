@@ -16,6 +16,7 @@ async function qualify() {
   const cwd = join(directory, 'apps/zloz-demo');
   await mkdir(cwd, { recursive: true });
   for (const file of [
+    'public/_headers',
     'src/qualification',
     'src/pages/qualification/[scenario].astro',
     'src/layouts/WorkbenchShell.astro',

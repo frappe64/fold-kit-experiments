@@ -2,10 +2,10 @@ import type { ZlozPlacementControlsContext } from '@opsydyn/foldkit-zloz';
 import { placementPalette } from '@opsydyn/foldkit-zloz/effect-ui';
 import type { ZlozDiagnostics } from '@opsydyn/foldkit-zloz/effect-ui';
 
-import { historyAllowsMessage } from './history';
+import { historyAllowsMessage } from './history-policy';
 import { Message } from './message';
 import { architectureNativePanel } from './native-panel';
-import { settingCheckbox } from './native-settings';
+import { settingCheckbox } from './setting-checkbox';
 
 type Pattern = Extract<Message, { _tag: 'ClickedInsertPattern' }>['pattern'];
 

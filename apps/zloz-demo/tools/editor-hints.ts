@@ -31,6 +31,62 @@ export function editorHints(html: string, graph: Graph): string[] {
   return [...pending.values()];
 }
 
+// Only the package entry points get a separate identity for lazy panels.
+// Keep their relative dependencies (including the editor engine) shared.
+const toolModules = new Set([
+  'command',
+  'update',
+  'audit-comparison',
+  'ddd-audit',
+  'mapping-review',
+  'c4-mapping-review',
+  'c4-receipts',
+  'export-review',
+  'patch-review',
+  'receipt-review',
+  'png-review',
+  'svg-review',
+  'packet-reader',
+  'review-packet',
+  'native-history',
+  'native-history-comparison',
+  'native-history-playback',
+  'native-history-audit',
+  'native-ddd-inspector',
+  'native-port-inspector',
+  'native-port-settings',
+  'native-workshop-inspector',
+  'native-endpoints',
+]);
+
+export function editorBoundary(source: string, importer: string) {
+  const secondary = '?secondary-workbench';
+  const reader = '?initial-reader';
+  // The initial model needs just the empty reader, not packet parsing and export.
+  if (
+    (source === '@opsydyn/foldkit-zloz-mermaid' && importer.endsWith('/src/editor/model.ts')) ||
+    (importer.endsWith(reader) && source.startsWith('.'))
+  )
+    return reader;
+
+  if (source === '@opsydyn/foldkit-zloz' || source === '@opsydyn/foldkit-zloz/effect-ui') {
+    const name = importer.match(/\/src\/editor\/([^/]+)\.ts$/)?.[1];
+    if (name && toolModules.has(name)) return '?editor-tools';
+  }
+
+  const nested = importer.endsWith(secondary);
+  if (
+    !nested &&
+    !/\/src\/(?:group-workbench|history-workbench|connections|qualification)\//.test(importer)
+  )
+    return null;
+  return source.startsWith('@opsydyn/foldkit-zloz') ||
+    (nested && source.startsWith('.')) ||
+    ['../architecture-palette', '../editor/theme'].includes(source)
+    ? secondary
+    : null;
+}
+
 export function editorPreload(): AstroIntegration {
   const graph = new Map<string, readonly string[]>();
   return {
@@ -48,22 +104,9 @@ export function editorPreload(): AstroIntegration {
                 apply: 'build',
                 enforce: 'pre',
                 async resolveId(source, importer, options) {
-                  const suffix = '?secondary-workbench';
                   if (!importer || options.ssr || source.endsWith('.css')) return null;
-                  const secondary = importer.endsWith(suffix);
-                  if (
-                    !secondary &&
-                    !/\/src\/(?:group-workbench|history-workbench|connections|qualification)\//.test(
-                      importer,
-                    )
-                  )
-                    return null;
-                  if (
-                    !source.startsWith('@opsydyn/foldkit-zloz') &&
-                    !(secondary && source.startsWith('.')) &&
-                    !['../architecture-palette', '../editor/theme'].includes(source)
-                  )
-                    return null;
+                  const suffix = editorBoundary(source, importer);
+                  if (!suffix) return null;
                   const resolved = await this.resolve(source, importer.split('?')[0], {
                     ...options,
                     skipSelf: true,

@@ -11,13 +11,13 @@ import {
   delegatedRelationship,
   workbenchRelationshipOptions,
 } from './event-storming-relationships';
-import { historyAllowsMessage } from './history';
+import { historyAllowsMessage } from './history-policy';
 import { Message } from './message';
 import type { Model } from './model';
 import { modelSessionBusy } from './model-sessions';
 import { architectureNativePanel } from './native-panel';
-import { settingCheckbox } from './native-settings';
 import { relationshipControlsContext } from './relationship-controls';
+import { settingCheckbox } from './setting-checkbox';
 
 export const nativeCausalRelationships = architectureNativePanel<Model>((h, model, request) => {
   const { editor, historyReview } = model;

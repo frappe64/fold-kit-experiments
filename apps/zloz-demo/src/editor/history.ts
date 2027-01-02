@@ -1,116 +1,15 @@
 import {
   captureEdition,
-  isHistoryNavigationEvent,
-  type EditorEvent,
   type ZlozEdition,
   type ZlozEditionRestorePolicy,
 } from '@opsydyn/foldkit-zloz';
 
 import { createDddOrderGraph } from './ddd-examples';
 import { workbenchPolicy } from './editor-policy';
-import type { Message } from './message';
 import type { Model } from './model';
 
-/** All other app actions fail closed while a historical editor is displayed. */
-export function historyAllowsMessage(message: Message): boolean {
-  if (message._tag === 'ObservedZlozInput' || message._tag === 'ObservedModelInput') {
-    // SAFETY: the view emits EditorEvent values through this Schema.Unknown message field.
-    const event = message.message as EditorEvent;
-    return isHistoryNavigationEvent(event);
-  }
-  return new Set<string>([
-    'ClickedScrubberHistory',
-    'ObservedSvgReviewInput',
-    'ClickedSvgDownloadProtection',
-    'ClickedCustomSvgReview',
-    'ClickedRetainedSvgLayout',
-    'CompletedSvgDownload',
-    'FailedSvgDownload',
-    'ObservedDddRelationshipInput',
-    'SelectedC4PlacementMember',
-    'ChangedC4PlacementForm',
-    'ClickedC4PlacementReview',
-    'ClickedC4PlacementClear',
-    'ClickedC4PlanAcknowledgement',
-    'SelectedC4ReviewItem',
-    'ChangedC4ReviewForm',
-    'ClickedC4ReviewAction',
-    'SelectedMappingReviewItem',
-    'SelectedMappingReviewChoice',
-    'ClickedResetMappingReview',
-    'ClickedMappingLossAcknowledgement',
-    'ClickedApplyMappingConversion',
-    'ClickedDownloadConversionReceipt',
-    'CompletedConversionReceiptDownload',
-    'FailedConversionReceiptDownload',
-    'ClickedContextMapPresentation',
-    'ClickedAuditExample',
-    'ClickedDddAuditExample',
-    'ObservedDddAuditInput',
-    'ObservedWorkshopInput',
-    'ClickedWorkshopProtection',
-    'ClickedWorkshopConvention',
-    'ObservedReviewPacketInput',
-    'CompletedReviewPacketDownload',
-    'FailedReviewPacketDownload',
-    'ObservedAuditComparisonInput',
-    'SelectedPlaybackEdition',
-    'AdvancedEditionPlayback',
-    'ClickedPlaybackEnabled',
-    'ClickedPlaybackPlay',
-    'ClickedPlaybackPause',
-    'ClickedPlaybackRewind',
-    'ClickedPlaybackPrevious',
-    'ClickedPlaybackNext',
-    'SelectedPlaybackInterval',
-    'ChangedPlaybackReducedMotion',
-    'ChangedPlaybackVisibility',
-    'ChoseModelDocumentFiles',
-    'SucceededModelDocumentImport',
-    'FailedModelDocumentImport',
-    'ClickedCancelModelImport',
-    'CompletedCancelModelImport',
-    'ClickedModelImportProtection',
-    'ChangedForkName',
-    'ClickedForkEdition',
-    'SelectedWorkingModel',
-    'ClickedEditionForkProtection',
-    'ClickedExportModel',
-    'CompletedExport',
-    'FailedExport',
-    'ChoseEditionArchiveFiles',
-    'SucceededEditionArchiveImport',
-    'FailedEditionArchiveImport',
-    'ClickedCancelEditionImport',
-    'CompletedCancelEditionImport',
-    'ClickedPreviewEditionRestore',
-    'ClickedConfirmEditionRestore',
-    'ClickedCancelEditionRestore',
-    'ClickedEditionRestoreProtection',
-    'SelectedHistoryEdition',
-    'ClickedHistoryPresent',
-    'ClickedHistoryChangeFilter',
-    'ClickedHistoryChange',
-    'SelectedHistoryBaseline',
-    'ClickedHistoryGhost',
-    'ChangedHistoryGhostVisibility',
-    'ClickedExportEditions',
-    'CompletedExportEditions',
-    'FailedExportEditions',
-    'SelectedWorkbenchSection',
-    'ClickedWorkbenchSidebar',
-    'PressedSidebarEscape',
-    'SelectedThemePreference',
-    'ChangedSystemColorScheme',
-    'LoadedThemePreference',
-    'CompletedColorSchemeSave',
-    'FailedColorSchemeSave',
-    'ClickedMinimalMode',
-    'ClickedDiagnosticsPanel',
-    'ClickedDiagnosticsEnabled',
-    'ClickedDiagnostic',
-  ]).has(message._tag);
-}
+export { historyAllowsMessage } from './history-policy';
+
 export function orderEditions(): readonly ZlozEdition[] {
   const original = createDddOrderGraph();
   const event = original.nodes.find((node) => node.id === 'order-placed')!;

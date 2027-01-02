@@ -30,12 +30,16 @@ async function startup(browser, origin) {
   for (const cache of ['cold', 'warm']) {
     await page.goto(origin);
     await page.locator('[data-flow-surface]').waitFor();
+    await page.evaluate(() => document.fonts.ready);
     const report = await page.evaluate(() => {
       const resources = performance
         .getEntriesByType('resource')
         .filter((r) => r.name.endsWith('.js'));
       return {
         canvas: Math.round(performance.getEntriesByName('canvas')[0].startTime),
+        lastScript: Math.max(...resources.map((r) => r.responseEnd)),
+        fontStart: performance.getEntriesByType('resource').find((r) => r.name.endsWith('.woff2'))
+          ?.startTime,
         js: resources.length,
         bytes: resources.reduce((total, r) => total + r.encodedBodySize, 0),
         transfer: resources.reduce((total, r) => total + r.transferSize, 0),
@@ -47,9 +51,17 @@ async function startup(browser, origin) {
       };
     });
     console.log(JSON.stringify({ cache, ...report }));
+    if (cache === 'cold') {
+      assert(
+        report.fontStart >= report.lastScript,
+        'Inter competed with the initial editor modules',
+      );
+    } else {
+      assert.equal(report.transfer, 0, 'warm scripts revalidated');
+    }
     assert.equal(new Set(report.files).size, report.js);
     assert.deepEqual(report.hinted.sort(), report.files.sort());
-    assert(report.js <= 8 && report.bytes < 250000, 'initial JS exceeded the editor budget');
+    assert(report.js <= 8 && report.bytes < 230000, 'initial JS exceeded the editor budget');
   }
   assert.deepEqual(errors, []);
   await page.close();
@@ -91,25 +103,23 @@ async function tools(browser, origin) {
   }
   await expect(nodes).toHaveCount(count + 2);
   assert.equal(requests.length, 1);
-  console.log(
-    JSON.stringify(
-      await page.evaluate(() => {
-        const extra = performance
-          .getEntriesByType('resource')
-          .filter(
-            (r) =>
-              r.name.endsWith('.js') &&
-              !document.querySelector(
-                'link[rel=modulepreload][href="' + new URL(r.name).pathname + '"]',
-              ),
-          );
-        return {
-          tools: extra.map((r) => new URL(r.name).pathname),
-          bytes: extra.reduce((sum, r) => sum + r.encodedBodySize, 0),
-        };
-      }),
-    ),
-  );
+  const delivery = await page.evaluate(() => {
+    const extra = performance
+      .getEntriesByType('resource')
+      .filter(
+        (r) =>
+          r.name.endsWith('.js') &&
+          !document.querySelector(
+            'link[rel=modulepreload][href="' + new URL(r.name).pathname + '"]',
+          ),
+      );
+    return {
+      tools: extra.map((r) => new URL(r.name).pathname),
+      bytes: extra.reduce((sum, r) => sum + r.encodedBodySize, 0),
+    };
+  });
+  console.log(JSON.stringify(delivery));
+  assert(delivery.bytes < 105000, 'first tools exceeded the deferred budget');
   await page.close();
 
   const blocked = await browser.newPage();

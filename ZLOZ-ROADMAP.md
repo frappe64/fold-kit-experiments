@@ -96,7 +96,7 @@ Static discovery saved a round trip.
 The full nine-page build with the published core now reaches **753 ms cold**
 (770, 753, 757, 750, 747) and **131 ms warm** (131, 129, 137, 132, 130).
 Build HTML fingerprint `57ca01adba64ae24` requested eight modules, **246,851
-gzip bytes** and zero warm JS transfer. The browser probe enforces fewer than
+gzip bytes** and zero warm JS transfer. The original browser probe enforced fewer than
 250,000 encoded bytes and at most eight distinct modules. Timings stay advisory.
 
 The first split alone measured 272,464 bytes. The published library puts many
@@ -233,6 +233,36 @@ The published-core demo (HTML `80282bb127288da7`) loaded eight modules totalling
 247,075 gzip bytes. Five cold runs measured 769, 754, 752, 754 and 751 ms,
 with median warm startup of 138 ms. The group archive is qualified separately.
 
+### Workbench delivery · 2 January 2027
+
+The landing page now requests Inter when the canvas mounts. The built
+`_headers` file gives fingerprinted `/_astro/` assets one year of immutable
+caching. HTML keeps its existing policy so new builds can replace asset URLs.
+The initial model needs only an empty packet reader. Specialist tools can
+tree-shake the published entry points separately while sharing the editor
+engine. Keep the importers in `tools/editor-hints.ts` aligned with lazy panels
+when adding new features. Keep shared input helpers independent of full
+panels and example fixtures.
+
+Five fresh Chromium contexts per encoding, each followed by a warm visit,
+with 100 ms latency and 5 Mbit/s against the local release build:
+
+| Encoding  | Median cold | Median warm | Initial JS bytes | First tools bytes |
+| --------- | ----------: | ----------: | ---------------: | ----------------: |
+| gzip      |      631 ms |      135 ms |          216,793 |            96,447 |
+| Zstandard |      656 ms |      138 ms |          228,106 |            97,881 |
+
+The targets are 750 ms cold, 150 ms warm and 230,000 encoded initial JS
+bytes. Timing is advisory. The browser probe checks the initial byte limit,
+eight-module ceiling, font sequencing and zero warm JS transfer. The first
+specialist action now downloads more than the earlier 55,992 gzip bytes.
+Keep it below 105,000 bytes and preserve immediate Add and Undo during loading.
+
+After deployment repeat the measurements on the public origin. Verify HTML
+still revalidates, the fingerprinted assets return the immutable policy, and
+the actual edge encoding meets the byte budget. Local compression and timing
+do not include Cloudflare or a real connection handshake.
+
 ### Reproduce
 
 Run with Node 24 and Playwright Chromium installed, or set `CHROME` to a compatible
@@ -246,6 +276,7 @@ bun run --filter @opsydyn/foldkit-zloz test:package
 bun run --filter @opsydyn/foldkit-zloz pack:check
 cd apps/zloz-demo
 node evidence/workbench-browser.mjs
+ZLOZ_ENCODING=zstd node evidence/workbench-browser.mjs
 node evidence/camera-benchmark.mjs
 node evidence/group-drag-frame-browser.mjs
 node evidence/packed-group-browser.mjs ../../packages/foldkit-zloz/dist/pack/*.tgz

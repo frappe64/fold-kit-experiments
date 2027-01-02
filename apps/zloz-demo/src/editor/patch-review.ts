@@ -21,8 +21,8 @@ import { Message } from './message';
 import type { Model } from './model';
 import { modelSessionBusy } from './model-sessions';
 import { architectureNativePanel } from './native-panel';
-import { settingCheckbox } from './native-settings';
 import { packetReviewActive } from './packet-reader';
+import { settingCheckbox } from './setting-checkbox';
 import type { Return } from './transition';
 export type PatchWorkbenchState = Readonly<{
   scope: string;

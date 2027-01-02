@@ -3,7 +3,7 @@ import { workshopControls } from '@opsydyn/foldkit-zloz/effect-ui';
 import { Message } from './message';
 import type { Model } from './model';
 import { architectureNativePanel } from './native-panel';
-import { settingCheckbox } from './native-settings';
+import { settingCheckbox } from './setting-checkbox';
 import { workbenchWorkshopContext } from './workshop';
 
 export const nativeWorkshopInspector = architectureNativePanel<Model>((h, model, request) => {

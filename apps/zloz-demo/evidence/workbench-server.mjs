@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { gzipSync, zstdCompressSync } from 'node:zlib';
 
 import { chromium } from '@playwright/test';
 
@@ -13,6 +13,12 @@ export async function serveWorkbench() {
   const root = packed
     ? pathToFileURL(packed + '/')
     : new URL(workspace ? './dist/' : '../dist/', import.meta.url);
+  const encoding = process.env.ZLOZ_ENCODING ?? 'gzip';
+  if (!['gzip', 'zstd'].includes(encoding)) throw new Error('Expected gzip or zstd');
+  const rules = await readFile(new URL('_headers', root), 'utf8');
+  const policy = 'public, max-age=31536000, immutable';
+  if (rules.trim() !== '/_astro/*\n  Cache-Control: ' + policy)
+    throw new Error('Expected immutable caching scoped to fingerprinted assets');
   const html = await readFile(
     new URL(packed ? 'qualification/1000-flat/index.html' : 'index.html', root),
   );
@@ -37,13 +43,23 @@ export async function serveWorkbench() {
     const file = path.endsWith('/') ? path + 'index.html' : path;
     await readFile(new URL(file.slice(1), root)).then(
       (data) => {
-        const bytes = gzipSync(data);
+        // Playwright's API client and Chromium advertise different decoders.
+        const accepted =
+          req.headers['accept-encoding']?.split(',').map((item) => item.trim()) ?? [];
+        const codec = accepted.includes(encoding)
+          ? encoding
+          : accepted.includes('gzip')
+            ? 'gzip'
+            : 'identity';
+        const bytes =
+          codec === 'zstd' ? zstdCompressSync(data) : codec === 'gzip' ? gzipSync(data) : data;
         res
           .writeHead(200, {
             'Content-Type': types[file.split('.').at(-1)],
-            'Content-Encoding': 'gzip',
+            'Content-Encoding': codec,
+            Vary: 'Accept-Encoding',
             'Content-Length': bytes.length,
-            'Cache-Control': file.startsWith('/_astro/') ? 'public,max-age=3600' : 'no-cache',
+            'Cache-Control': file.startsWith('/_astro/') ? policy : 'no-cache',
           })
           .end(bytes);
       },
@@ -55,6 +71,7 @@ export async function serveWorkbench() {
   );
   console.log(
     JSON.stringify({
+      encoding,
       workspace,
       packed: Boolean(packed),
       htmlHash: hash,
