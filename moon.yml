@@ -34,6 +34,7 @@ tasks:
       ./tools/ci-cache.test.ts ./tools/ci-parity.test.ts ./tools/ci-scope.test.ts ./tools/pre-commit.test.ts
     inputs:
       - '/.github/**/*'
+      - '/apps/web/playwright.zloz.config.ts'
       - '/tools/**/*'
       - '/.moon/*.yml'
       - '/.moon/tasks/**/*'

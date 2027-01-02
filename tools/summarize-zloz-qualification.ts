@@ -14,7 +14,7 @@ type Suite = Readonly<{ suites?: readonly Suite[]; specs?: readonly Spec[] }>;
 type Report = Readonly<{
   suites: readonly Suite[];
   stats: object;
-  config: Readonly<{ version: string }>;
+  config: Readonly<{ version: string; workers: number }>;
 }>;
 type AxeCapture = Readonly<{
   violations: readonly Readonly<{ id: string; nodes: readonly object[] }>[];
@@ -26,6 +26,12 @@ const directory = resolve(root, 'apps/zloz-demo/evidence/v3-completion');
 const report: Report = JSON.parse(
   readFileSync(resolve(directory, 'playwright-results.json'), 'utf8'),
 );
+if (report.config.workers !== 1) {
+  console.error(
+    'Performance qualification requires one worker. Unset ZLOZ_NATIVE_BROWSER_CI and rerun test:zloz:release in apps/web.',
+  );
+  process.exit(1);
+}
 function flatten(suite: Suite): readonly Spec[] {
   return [...(suite.specs ?? []), ...(suite.suites ?? []).flatMap(flatten)];
 }

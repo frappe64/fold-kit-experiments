@@ -305,6 +305,27 @@ describe('CI runs root ci:* scripts of moon tasks', () => {
     expect(checks).toEqual(jobs.map((job) => ({ job, run: `bun run ${scriptOfJob(job)}` })));
   });
 
+  test('only the ordinary browser job opts into two native workers', () => {
+    const journey = ci.jobs['foldkit-zloz']?.steps.find(
+      ({ run }) => run === 'bun run ci:foldkit-zloz',
+    );
+    const workers = (env: Record<string, string>) => {
+      const result = Bun.spawnSync(
+        [
+          process.execPath,
+          '-e',
+          'import config from "./playwright.zloz.config.ts"; console.log(config.workers)',
+        ],
+        { cwd: join(root, 'apps/web'), env: { CI: 'true', ...env } },
+      );
+      expect(result.exitCode).toBe(0);
+      return Number(result.stdout.toString().trim());
+    };
+    expect(workers({})).toBe(1);
+    expect(workers({ ...journey?.env })).toBe(2);
+    expect(workers({ ...journey?.env, ZLOZ_QUALIFICATION_URL: 'http://127.0.0.1:4387' })).toBe(1);
+  });
+
   test('the required check passes only when every part of it has', () => {
     const gate = ci.jobs[GATE];
     expect([...(gate?.needs ?? [])].sort()).toEqual([...PARTS.keys()].sort());

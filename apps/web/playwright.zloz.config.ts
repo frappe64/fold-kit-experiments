@@ -5,11 +5,12 @@ const port = Number(process.env.ZLOZ_QUALIFICATION_PORT ?? '4388');
 if (!Number.isSafeInteger(port) || port < 1024 || port > 65535)
   throw new RangeError('Use a valid local qualification port.');
 const previewUrl = `http://127.0.0.1:${port}`;
-/** Built Zloz preview must already be running. See the release qualification runbook. */
+// Parallelize projects only for the managed CI preview. Keep timing samples isolated elsewhere.
+const parallel = process.env.ZLOZ_NATIVE_BROWSER_CI === '1' && !process.env.ZLOZ_QUALIFICATION_URL;
 export default defineConfig({
   testDir: './e2e',
   testMatch: 'zloz-native-release.spec.ts',
-  workers: 1,
+  workers: parallel ? 2 : 1,
   timeout: 120000,
   reporter: [
     ['list'],

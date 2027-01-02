@@ -44,6 +44,14 @@ bun run --filter @opsydyn/foldkit-zloz pack:check
 bun run ci:foldkit-zloz
 ```
 
+The GitHub Actions browser step sets `ZLOZ_NATIVE_BROWSER_CI=1` to run the
+native matrix with two workers. Its timings are for functional CI only.
+For performance qualification, leave that variable unset and run
+`bun run test:zloz:release` from `apps/web` on an idle host with the demo
+built. An explicit `ZLOZ_QUALIFICATION_URL` also selects one worker. Run
+`bun tools/summarize-zloz-qualification.ts` from the root afterwards. It
+rejects reports from parallel runs.
+
 The core package's consumer test packs core and ELK, installs the core alone
 with npm to check optional peers, then installs both tarballs with the qualified
 Effect UI snapshot and Effect version. It checks core Node/Bun runtime imports,

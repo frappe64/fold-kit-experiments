@@ -390,6 +390,8 @@ jobs:
         working-directory: apps/web
         run: bunx --no-install playwright install --with-deps chromium firefox webkit
       - name: Browser editing journey
+        env:
+          ZLOZ_NATIVE_BROWSER_CI: '1'
         run: bun run ci:foldkit-zloz
       - name: Upload browser evidence
         if: always()
