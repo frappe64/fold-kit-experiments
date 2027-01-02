@@ -269,11 +269,19 @@ function captureOwned(value: JsonValue): ZlozGroupDocumentV3 {
  * rebuild an equal value, and the editor does that several times for every plan it
  * reviews. `checkedGroupDocumentV3` returns the same value instead.
  */
-const published = new WeakMap<object, PortableDataLimits>();
+const published = new WeakMap<object, PortableDataLimits & { characters: number }>();
+
+/** @internal Only positions change in a translation. Each pair of finite JSON
+ * numbers fits in 64 characters. Near the limit use the full document codec. */
+export function hasTranslationBudget(document: ZlozGroupDocumentV3, count: number): boolean {
+  const entry = published.get(document);
+  return entry !== undefined && entry.characters + count * 64 <= portableDataLimits.maxCharacters;
+}
 function captureBounded(
   input: unknown,
   limits: PortableDataLimits,
   reuse = false,
+  previous?: ZlozGroupDocumentV3,
 ): ZlozGroupDocumentV3 {
   if (reuse && typeof input === 'object' && input !== null) {
     const passed = published.get(input);
@@ -291,9 +299,40 @@ function captureBounded(
   if (encoded.length > limits.maxCharacters)
     fail('limit-exceeded', '', 'Group document exceeds its canonical text character budget.');
   // Match the existing codec convention: publish native JSON number canonicalization, not an in-memory value that reopens differently.
-  const document = captureOwned(ownPortableData(JSON.parse(encoded), limits, 'Group document'));
-  published.set(document, limits);
+  const checked = captureOwned(ownPortableData(JSON.parse(encoded), limits, 'Group document'));
+  const document =
+    previous && published.has(previous)
+      ? Object.freeze({
+          ...checked,
+          graph: Object.freeze({
+            ...checked.graph,
+            nodes: shareEntries(previous.graph.nodes, checked.graph.nodes),
+            edges: shareEntries(previous.graph.edges, checked.graph.edges),
+          }),
+        })
+      : checked;
+  published.set(document, { ...limits, characters: encoded.length });
   return document;
+}
+// Both arrays have passed the full codec, including JSON normalization and
+// deep freezing. Only reuse an exact match. Different key order costs a copy.
+function shareEntries<T>(before: readonly T[], after: readonly T[]): readonly T[] {
+  let unchanged = before.length === after.length;
+  const entries = after.map((entry, index) => {
+    const prior = before[index];
+    if (prior !== undefined && JSON.stringify(prior) === JSON.stringify(entry)) return prior;
+    unchanged = false;
+    return entry;
+  });
+  return unchanged ? before : Object.freeze(entries);
+}
+
+/** @internal Keep unchanged entities across validated edits and their history frames. */
+export function captureGroupEditV3(
+  previous: ZlozGroupDocumentV3,
+  graph: ZlozGroupGraphV3,
+): ZlozGroupDocumentV3 {
+  return captureBounded({ ...previous, graph }, portableDataLimits, false, previous);
 }
 /** Own/validate untrusted construction data without executing getters/toJSON. No legacy behavior is widened. */
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- Explicit bounded document ownership boundary.

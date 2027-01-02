@@ -143,7 +143,7 @@ export function revealHotspots(
             { opacity: 0.7, transform: 'scale(1.3)' },
             { opacity: 0, transform: 'scale(1)' },
           ],
-      { duration: 360, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
+      { id: 'zloz-hotspot-reveal', duration: 360, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
     );
   }
 }

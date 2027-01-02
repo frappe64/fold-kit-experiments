@@ -6,7 +6,7 @@ import type { Html } from 'effect/ui/html';
 import { historyAllowsMessage } from './history';
 import { Message as WorkbenchMessage } from './message';
 import { architectureNativePanel } from './native-panel';
-import { settingCheckbox } from './native-settings';
+import { settingCheckbox } from './setting-checkbox';
 
 type Review = Readonly<{
   diagnostics: ZlozDiagnostics;

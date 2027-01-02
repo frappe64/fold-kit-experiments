@@ -486,12 +486,15 @@ globalStyle(
 globalStyle('.board-session', { gap: 10 });
 globalStyle('.board-canvas', {
   position: 'relative',
-  display: 'flex',
-  flexDirection: 'column',
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr)',
+  gridTemplateRows: 'minmax(0, 1fr) auto',
   minWidth: 0,
   minHeight: 0,
   flex: '1 1 0',
 });
+// The drawing spans both rows. Capture ends above the dock, even when its controls wrap.
+globalStyle('.board-canvas > .zloz-ui-surface', { gridArea: '1 / 1 / -1 / -1' });
 globalStyle('.board-canvas > .zloz-ui-surface, .rewind-canvas > .zloz-ui-surface', {
   flex: '1 1 0',
   minHeight: 0,
@@ -1002,7 +1005,9 @@ globalStyle('.presence', {
   fontSize: 11,
   color: theme.muted,
 });
+globalStyle('.presence strong', { width: '100%', color: theme.ink, fontSize: 13 });
 globalStyle('.presence span', {
+  overflowWrap: 'anywhere',
   border: `1px solid ${theme.rule}`,
   padding: '4px 8px',
   background: theme.panel,
@@ -1217,7 +1222,13 @@ globalStyle('.rewind-range, .rewind-compare, .team-history-controls small', {
   fontSize: 11,
   color: theme.muted,
 });
-globalStyle('.rewind-compare', { gap: 0 });
+globalStyle('.rewind-compare', {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 6,
+  flexShrink: 0,
+  whiteSpace: 'nowrap',
+});
 globalStyle('.rewind-compare select', { minHeight: 32, padding: 4 });
 globalStyle('.rewind-diff', {
   position: 'fixed',
@@ -1234,12 +1245,14 @@ globalStyle('.rewind-diff', {
   border: `1px solid ${theme.rule}`,
 });
 globalStyle('.rewind-deck', {
+  columnGap: 16,
+  paddingBlock: 6,
   '@media': {
-    '(max-width: 640px)': { display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', gap: 4 },
+    '(max-width: 800px)': { display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', gap: 4 },
   },
 });
 globalStyle('.rewind-scale', {
-  '@media': { '(max-width: 640px)': { gridRow: 1, gridColumn: '1 / -1' } },
+  '@media': { '(max-width: 800px)': { gridRow: 1, gridColumn: '1 / -1' } },
 });
 globalStyle('.rewind-keys button, #history-back-live', {
   '@media': { '(pointer: coarse)': { minWidth: 44, minHeight: 44 } },
@@ -1247,7 +1260,7 @@ globalStyle('.rewind-keys button, #history-back-live', {
 
 globalStyle('.rewind-compare', {
   '@media': {
-    '(max-width: 420px)': { gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: 6 },
+    '(max-width: 640px)': { gridColumn: '1 / -1' },
   },
 });
 globalStyle('.board-command-bar', {
@@ -1369,6 +1382,32 @@ globalStyle('.workshop-journey', {
   border: 0,
 });
 globalStyle('.workshop-journey > *', { flexShrink: 0 });
+globalStyle('.journey-heading', {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 6,
+});
+globalStyle('.editor-inspector .journey-heading button', {
+  width: 'auto',
+  minHeight: 44,
+  padding: '4px 8px',
+  flexShrink: 0,
+});
+globalStyle('.shared-editor .journey-return', {
+  minHeight: 44,
+  padding: '6px 10px',
+  gap: 8,
+  borderRadius: 0,
+  flexWrap: 'nowrap',
+});
+globalStyle('.journey-return span', {
+  minWidth: 0,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+  color: theme.muted,
+});
 globalStyle('.workshop-journey .journey-trail', {
   flex: '1 1 auto',
   minHeight: '3rem',
@@ -1398,6 +1437,7 @@ globalStyle('.journey-overview text', {
 // The board title and the editor live in separate islands. Reserve one strip for both
 // on wide screens, then let the commands wrap below the title at high zoom.
 const wideBoard = '(min-width: 1200px)';
+const compactToolbar = '(min-width:380px) and (max-width:420px) and (pointer: fine)';
 const labelled = 'body:has([data-tool-labels="labelled"])';
 globalStyle('.board-page .site-header', {
   minHeight: 0,
@@ -1445,7 +1485,26 @@ globalStyle('.board-session .canvas-mode select', {
   padding: '5px 6px',
   minHeight: 40,
 });
-globalStyle('.board-session [data-save-status]', { fontSize: 12, paddingInline: 6 });
+globalStyle('.board-sync', {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  flex: 'none',
+  width: 122,
+  minHeight: 40,
+});
+globalStyle('.board-session [data-save-status]', {
+  fontSize: 12,
+  lineHeight: '16px',
+  overflowWrap: 'anywhere',
+});
+globalStyle('.board-sync:has(button) [data-save-status]::before', { display: 'none' });
+globalStyle('.board-session .board-sync button', {
+  padding: 4,
+  minWidth: 36,
+  minHeight: 40,
+  flexShrink: 0,
+});
 globalStyle('.board-menu > button', {
   fontFamily: 'inherit',
   fontSize: 13,
@@ -1520,11 +1579,18 @@ globalStyle(
 );
 globalStyle('.board-navigation', {
   ...floatingTools,
-  bottom: 12,
-  right: 12,
+  position: 'relative',
+  gridArea: '2 / 1',
+  justifySelf: 'end',
+  margin: '0 12px 12px 0',
   maxWidth: 'calc(100% - 24px)',
   '@media': {
-    '(max-width: 460px)': { right: 5, bottom: 5, maxWidth: 'calc(100% - 10px)', gap: 0 },
+    '(max-width: 460px)': {
+      margin: '0 5px 5px 0',
+      maxWidth: 'calc(100% - 10px)',
+      gap: 0,
+      justifyContent: 'center',
+    },
   },
 });
 globalStyle('.board-canvas > [data-flow-status]', {
@@ -1603,21 +1669,81 @@ globalStyle('.board-page .board-session', {
   '@media': { '(max-width: 680px)': { display: 'contents' } },
 });
 globalStyle('.board-page .board-session .canvas-mode select', {
-  '@media': { '(max-width:680px)': { width: 100 } },
+  width: 'auto',
+  minWidth: 134,
+  '@media': { '(max-width: 420px)': { paddingInline: 3 } },
 });
 globalStyle('.board-page .canvas-toolbar', {
   '@media': { '(max-width:680px)': { justifyContent: 'center', columnGap: 6 } },
 });
-globalStyle('.board-page .board-session .board-presence', {
-  '@media': { '(max-width:680px)': { order: -1 } },
+globalStyle('.board-page .board-session .board-presence > summary', {
+  minWidth: 54,
+  paddingInline: 4,
+  fontVariantNumeric: 'tabular-nums',
 });
-globalStyle('.board-page .board-command-bar', { '@media': { '(max-width:680px)': { order: -2 } } });
+globalStyle('.board-page .board-session .board-sync', {
+  '@media': {
+    '(min-width:380px) and (max-width:680px)': { order: -1 },
+    '(max-width:379px)': { width: 116 },
+  },
+});
+globalStyle('.board-page .board-command-bar', {
+  '@media': { '(max-width:680px)': { order: -2, gap: 0 } },
+});
 globalStyle('.board-page .board-command-bar .board-menu > button', {
-  '@media': { '(max-width:680px)': { paddingInline: 5 } },
+  '@media': {
+    '(max-width:680px)': { paddingInline: 4 },
+    // Leave room for wider system fonts beside the fixed sync slot.
+    [compactToolbar]: {
+      paddingInline: 2,
+      minWidth: 32,
+      fontSize: 12,
+    },
+  },
 });
 globalStyle('.board-page .board-controls', { '@media': { '(max-width:680px)': { gap: 0 } } });
-globalStyle('.board-page .board-session [data-save-status]', {
-  '@media': { '(max-width:680px)': { paddingInline: 0 } },
+globalStyle('.board-page .board-controls button', {
+  '@media': {
+    '(max-width:680px) and (pointer: fine)': { minWidth: 36, paddingInline: 6 },
+    [compactToolbar]: { minWidth: 34 },
+  },
+});
+
+// Share the flexible middle track between the menus and the native mode selector.
+// Labelled tools and touch controls keep the normal wrapping layout.
+const compactBar = 'body.board-page:not(:has([data-tool-labels="labelled"])) .canvas-toolbar';
+globalStyle(compactBar, {
+  '@media': {
+    [compactToolbar]: {
+      display: 'grid',
+      gridTemplateColumns: '170px minmax(0, 1fr) 52px 54px',
+      gridTemplateAreas: '"menus menus sync sync" "tools mode mode presence"',
+    },
+  },
+});
+globalStyle(`${compactBar} .board-command-bar`, {
+  '@media': { [compactToolbar]: { gridArea: 'menus', justifyContent: 'space-between' } },
+});
+globalStyle(`${compactBar} #board-history-toggle`, {
+  '@media': { [compactToolbar]: { minWidth: 34, paddingInline: 6 } },
+});
+globalStyle(`${compactBar} .board-sync`, {
+  '@media': { [compactToolbar]: { gridArea: 'sync', width: 'auto' } },
+});
+globalStyle(`${compactBar} .board-sync:has(button) [data-save-status]`, {
+  '@media': { [compactToolbar]: { fontSize: 11, lineHeight: '13px' } },
+});
+globalStyle(`${compactBar} .board-controls`, {
+  '@media': { [compactToolbar]: { gridArea: 'tools' } },
+});
+globalStyle(`${compactBar} .canvas-mode`, {
+  '@media': { [compactToolbar]: { gridArea: 'mode', minWidth: 0 } },
+});
+globalStyle(`${compactBar} .canvas-mode select`, {
+  '@media': { [compactToolbar]: { width: '100%', fontSize: 12 } },
+});
+globalStyle(`${compactBar} .board-presence`, {
+  '@media': { [compactToolbar]: { gridArea: 'presence' } },
 });
 
 globalStyle(`${labelled} .shared-editor .tool-label`, { display: 'inline', whiteSpace: 'nowrap' });
@@ -1679,11 +1805,14 @@ globalStyle('.board-page .board-identity nav :focus-visible', { outlineOffset: -
 globalStyle('.board-page .canvas-toolbar', {
   '@media': { '(max-width:680px)': { paddingInline: 4, columnGap: 4 } },
 });
-globalStyle('.board-page .board-session .canvas-mode select', {
-  '@media': { '(max-width:390px)': { width: 98, paddingInline: 3 } },
-});
 globalStyle('.board-page .board-viewport-controls', {
-  '@media': { '(max-width:370px)': { gap: 0 } },
+  '@media': {
+    '(max-width:370px)': { gap: 0 },
+    '(max-width:341px), (max-width:383px) and (pointer: coarse)': {
+      flexBasis: '100%',
+      justifyContent: 'center',
+    },
+  },
 });
 globalStyle('.shared-editor .board-navigation :is(button,summary):has(.tool-label)::after', {
   '@media': { '(max-width:490px)': { fontSize: 12 } },
@@ -1781,6 +1910,15 @@ globalStyle('.workshop-bar', {
   maxWidth: '95%',
   flexWrap: 'wrap',
 });
+globalStyle('.board-canvas:has(.capture-panel) ~ .workshop-bar', {
+  '@media': {
+    '(min-width: 620px) and (max-height: 650px)': {
+      left: 12,
+      transform: 'none',
+      maxWidth: 'calc(100% - 370px)',
+    },
+  },
+});
 globalStyle('.mapping-preview summary', { cursor: 'pointer', padding: 10, borderRadius: 9 });
 globalStyle('.mapping-preview p', {
   position: 'absolute',
@@ -1794,14 +1932,21 @@ globalStyle('.mapping-preview p', {
   borderRadius: 10,
 });
 globalStyle('.capture-panel', {
-  bottom: 76,
-  right: 14,
+  position: 'relative',
+  gridArea: '1 / 1',
+  placeSelf: 'end',
+  margin: '0 14px 12px 0',
   padding: 16,
   width: 'min(324px,calc(100% - 28px))',
   display: 'grid',
   gap: 10,
-  maxHeight: 'calc(100% - 94px)',
+  minHeight: 0,
+  maxHeight: 'calc(100% - 24px)',
   overflow: 'auto',
+  '@media': {
+    '(max-width: 619px)': { maxHeight: 'calc(100% - 84px)' },
+    '(max-height: 480px)': { paddingBlock: 6, gap: 4 },
+  },
 });
 globalStyle('.capture-row', {
   display: 'flex',
@@ -1899,12 +2044,28 @@ globalStyle('.shared-editor .shared-group.domain-aggregate[data-flow-group]', {
 globalStyle('.shared-editor .domain-aggregate .shared-group-title', {
   borderRadius: 0,
   padding: '8px 14px',
-  maxWidth: '44%',
+  maxWidth: 'calc(100% - 116px)',
+  justifyContent: 'flex-start',
+  textAlign: 'start',
+  font: '600 16px system-ui',
+});
+globalStyle('.aggregate-name', {
+  display: 'block',
+  minWidth: 0,
   whiteSpace: 'nowrap',
   textOverflow: 'ellipsis',
   overflow: 'hidden',
-  font: '600 16px system-ui',
 });
+globalStyle(
+  '.domain-aggregate .shared-group-title:is(:focus, :hover, [aria-pressed="true"]) .aggregate-name',
+  {
+    whiteSpace: 'normal',
+    overflowWrap: 'anywhere',
+    background: theme.panel,
+    position: 'relative',
+    zIndex: 1,
+  },
+);
 globalStyle('.domain-aggregate .aggregate-type', {
   position: 'absolute',
   top: 12,
@@ -1952,6 +2113,17 @@ globalStyle('.shared-editor .domain-link', {
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
+});
+globalStyle('.shared-editor [data-trace-end]', {
+  outline: '3px solid ' + theme.accent,
+  outlineOffset: 2,
+});
+globalStyle('.shared-editor [data-trace-end="source"]', { outlineStyle: 'dashed' });
+globalStyle('.shared-editor .domain-link[data-traced]', {
+  background: theme.ink,
+  color: theme.panel,
+  textDecoration: 'underline',
+  textUnderlineOffset: 3,
 });
 globalStyle('.shared-editor :is(.domain-link,.shared-connection)[aria-pressed="true"]', {
   borderColor: theme.accent,

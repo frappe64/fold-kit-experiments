@@ -61,6 +61,7 @@ export function journeyView<M>(
   h: Html.H<M>,
   path: ReturnType<typeof journey>,
   actions: {
+    show: M | null;
     start: (id: string) => M;
     follow: (id: string) => M;
     back: (edgeId: string, depth: number) => M;
@@ -77,7 +78,14 @@ export function journeyView<M>(
       .on('click', actions.reveal(type, id))
       .children(label);
   return h.section.class('workshop-journey').children(
-    h.h2.class('rail-heading').children('Workshop journey'),
+    h.div
+      .class('journey-heading')
+      .children(
+        h.h2.class('rail-heading').children('Workshop journey'),
+        ...(path.start && actions.show !== null
+          ? [h.button.attr('type', 'button').on('click', actions.show).children('Show on board')]
+          : []),
+      ),
     h.label.children(
       'Starting note',
       h.select

@@ -1,10 +1,10 @@
 import { type EditorState } from '@opsydyn/foldkit-zloz';
 import { historyMinimap, viewportControlActions } from '@opsydyn/foldkit-zloz/effect-ui';
-import { Schema } from 'effect';
+import { Effect, Queue, Schema, Stream } from 'effect';
+import { Mount } from 'effect/ui';
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 
-import { alchemyReviewCanvas } from './alchemy-review';
 import { Message } from './message';
 import { ThemePreference, type Model, type WorkbenchSection } from './model';
 import {
@@ -13,8 +13,6 @@ import {
   nativeViewportControls,
 } from './native-navigation';
 import { architectureNativePanel } from './native-panel';
-import { packetReviewActive, packetReviewCanvas } from './packet-reader';
-import { receiptReviewCanvas } from './receipt-review';
 
 export type WorkbenchControls<M> = Readonly<
   Record<Exclude<WorkbenchSection, 'navigation'>, readonly View.Content<M>[]>
@@ -37,6 +35,38 @@ const sections: readonly (readonly [WorkbenchSection, string])[] = [
   ['patch', 'Patch review'],
   ['alchemy', 'Domain review'],
 ];
+
+// Escape belongs to in-progress field edits and native pickers first.
+const sidebarEscape = Mount.makeStream(
+  'WorkbenchSidebarEscape',
+  { args: {} },
+  (sidebar: HTMLElement) =>
+    Stream.callback<Message>((queue) => {
+      const bind = Effect.sync(() => {
+        const escape = (event: KeyboardEvent) => {
+          if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.repeat)
+            return;
+          if (
+            event.target instanceof Element &&
+            event.target.closest(
+              'input, textarea, select, [contenteditable], [role="combobox"], [role="dialog"]',
+            )
+          )
+            return;
+          const toggle = sidebar.querySelector<HTMLButtonElement>(
+            '.workbench-sidebar-toggle[aria-expanded="true"]',
+          );
+          if (!toggle) return;
+          event.preventDefault();
+          toggle.focus();
+          Queue.offerUnsafe(queue, Message.PressedSidebarEscape());
+        };
+        sidebar.addEventListener('keydown', escape);
+        return () => sidebar.removeEventListener('keydown', escape);
+      });
+      return Effect.acquireRelease(bind, Effect.sync);
+    }),
+);
 
 type Chrome = Readonly<{
   collapsed: boolean;
@@ -158,9 +188,11 @@ export function workbenchLayout<M>(
   theme: typeof ThemePreference.Type,
   notice: View.Content<M>,
   send: (message: Message) => M,
+  tools: typeof import('./tools') | null,
 ) {
   const alchemy = model.alchemyReview.review;
-  const packet = packetReviewActive(model) ? model.packetPreview : null;
+  const reviewingPacket = tools?.packetReviewActive(model);
+  const packet = reviewingPacket ? model.packetPreview : null;
   const receipt = model.receiptReview;
   const fitView = viewportControlActions(alchemy?.editor ?? packet?.editor ?? model.editor).fitView;
   const canvasId = alchemy
@@ -189,7 +221,7 @@ export function workbenchLayout<M>(
       section !== 'alchemy' &&
       section !== 'diagnostics') ||
     (receipt !== null && section !== 'mapping' && section !== 'diagnostics') ||
-    (packetReviewActive(model) && section !== 'review' && section !== 'diagnostics')
+    (reviewingPacket && section !== 'review' && section !== 'diagnostics')
       ? []
       : [section],
   );
@@ -233,6 +265,7 @@ export function workbenchLayout<M>(
       h.aside
         .class('workbench-sidebar')
         .attr('aria-label', 'Workbench controls')
+        .onMount(Mount.map(sidebarEscape(), send))
         .children(
           chrome(
             h,
@@ -285,16 +318,16 @@ export function workbenchLayout<M>(
         .style({ position: 'relative' })
         .children(
           model.alchemyReview.review
-            ? alchemyReviewCanvas(model, h, send)
-            : packetReviewActive(model)
-              ? packetReviewCanvas(model, h, send)
+            ? tools?.alchemyReviewCanvas(model, h, send)
+            : tools?.packetReviewActive(model)
+              ? tools.packetReviewCanvas(model, h, send)
               : model.receiptReview
-                ? receiptReviewCanvas(model, h, send)
+                ? tools?.receiptReviewCanvas(model, h, send)
                 : parts.canvas,
           ...(model.historyReview &&
           !model.receiptReview &&
           !model.alchemyReview.review &&
-          !packetReviewActive(model)
+          !reviewingPacket
             ? [
                 h.div
                   .attr('role', 'status')

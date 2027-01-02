@@ -35,10 +35,10 @@ concurrency:
 # them out and the scripts pass them on (docs/adr/0133).
 #
 # A push to main also runs every task it asks for: it starts from an empty moon
-# cache, never reads one, and saves what it built. A pull request restores main's
-# latest cache, so a task whose inputs main has already run is not run again
-# (docs/adr/0134). The release trains publish only from a main run, and that
-# run stays the full one.
+# cache, never reads one, and saves what it built. A PR prefers its own last
+# successful job, then main's results. Separate prefixes keep PR archives out of
+# the main fallback. Moon validates task inputs regardless of the archive match.
+# The release trains still depend on a full run (docs/adr/0134).
 env:
   MOON_BASE: HEAD
   MOON_CACHE: ${{ github.event_name == 'pull_request' && 'read-write' || 'write' }}
@@ -87,8 +87,12 @@ jobs:
       - name: Install workspace dependencies
         run: bun install --frozen-lockfile
 
-      - name: Restore main's moon cache
-        if: github.event_name == 'pull_request'
+      - name: Scope a pull request to the projects it affects, leaving Teams to its own job
+        run: bun tools/ci-scope.ts --except zloz-team
+
+      - name: Restore Moon results from this PR or main
+        id: restore
+        if: github.event_name == 'pull_request' && env.MOON_SHARE != 'none'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           # Results and outputs, stored by content. The rest of .moon/cache is the
@@ -96,12 +100,10 @@ jobs:
           path: |
             .moon/cache/blobs
             .moon/cache/manifests
-          # No pull request has this key, so the newest of main's is restored.
-          key: moon-tasks-${{ github.sha }}
-          restore-keys: moon-tasks-
-
-      - name: Scope a pull request to the projects it affects, leaving Teams to its own job
-        run: bun tools/ci-scope.ts --except zloz-team
+          key: moon-pr-${{ github.event.number }}-tasks-${{ github.sha }}
+          restore-keys: |
+            moon-pr-${{ github.event.number }}-tasks-
+            moon-tasks-
 
       # Teams, Promo and Dash drive Chromium from their tests.
       - name: Install Playwright Chromium
@@ -111,16 +113,24 @@ jobs:
 
       - name: Lint, typecheck, test, build, API reports and size budgets
         if: env.MOON_SHARE != 'none'
+        id: moon
         run: bun run ci:tasks
 
-      - name: Save the moon cache for pull requests
-        if: github.event_name == 'push'
+      - name: Report Moon cache hits, misses and timings
+        if: "!cancelled() && (steps.moon.outcome == 'success' || steps.moon.outcome == 'failure')"
+        continue-on-error: true
+        env:
+          MOON_RESTORE_KEY: ${{ steps.restore.outputs.cache-matched-key }}
+        run: bun tools/ci-cache.ts
+
+      - name: Save successful Moon results
+        if: success() && steps.moon.outcome == 'success' && steps.restore.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .moon/cache/blobs
             .moon/cache/manifests
-          key: moon-tasks-${{ github.sha }}
+          key: ${{ github.event_name == 'push' && format('moon-tasks-{0}', github.sha) || steps.restore.outputs.cache-primary-key }}
 
   teams:
     runs-on: ubuntu-latest
@@ -147,8 +157,12 @@ jobs:
       - name: Install workspace dependencies
         run: bun install --frozen-lockfile
 
-      - name: Restore main's moon cache
-        if: github.event_name == 'pull_request'
+      - name: Scope the job to Teams, when the pull request affects it
+        run: bun tools/ci-scope.ts --only zloz-team
+
+      - name: Restore Moon results from this PR or main
+        id: restore
+        if: github.event_name == 'pull_request' && env.MOON_SHARE != 'none'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           # Results and outputs, stored by content. The rest of .moon/cache is the
@@ -156,12 +170,10 @@ jobs:
           path: |
             .moon/cache/blobs
             .moon/cache/manifests
-          # No pull request has this key, so the newest of main's is restored.
-          key: moon-teams-${{ github.sha }}
-          restore-keys: moon-teams-
-
-      - name: Scope the job to Teams, when the pull request affects it
-        run: bun tools/ci-scope.ts --only zloz-team
+          key: moon-pr-${{ github.event.number }}-teams-${{ github.sha }}
+          restore-keys: |
+            moon-pr-${{ github.event.number }}-teams-
+            moon-teams-
 
       # Teams, Promo and Dash drive Chromium from their tests.
       - name: Install Playwright Chromium
@@ -171,16 +183,24 @@ jobs:
 
       - name: Typecheck, test and build Teams
         if: env.MOON_SHARE != 'none'
+        id: moon
         run: bun run ci:tasks
 
-      - name: Save the moon cache for pull requests
-        if: github.event_name == 'push'
+      - name: Report Moon cache hits, misses and timings
+        if: "!cancelled() && (steps.moon.outcome == 'success' || steps.moon.outcome == 'failure')"
+        continue-on-error: true
+        env:
+          MOON_RESTORE_KEY: ${{ steps.restore.outputs.cache-matched-key }}
+        run: bun tools/ci-cache.ts
+
+      - name: Save successful Moon results
+        if: success() && steps.moon.outcome == 'success' && steps.restore.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .moon/cache/blobs
             .moon/cache/manifests
-          key: moon-teams-${{ github.sha }}
+          key: ${{ github.event_name == 'push' && format('moon-teams-{0}', github.sha) || steps.restore.outputs.cache-primary-key }}
 
   integration:
     runs-on: ubuntu-latest
@@ -207,8 +227,12 @@ jobs:
       - name: Install workspace dependencies
         run: bun install --frozen-lockfile
 
-      - name: Restore main's moon cache
-        if: github.event_name == 'pull_request'
+      - name: Scope a pull request to the projects it affects
+        run: bun tools/ci-scope.ts
+
+      - name: Restore Moon results from this PR or main
+        id: restore
+        if: github.event_name == 'pull_request' && env.MOON_SHARE != 'none'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           # Results and outputs, stored by content. The rest of .moon/cache is the
@@ -216,24 +240,30 @@ jobs:
           path: |
             .moon/cache/blobs
             .moon/cache/manifests
-          # No pull request has this key, so the newest of main's is restored.
-          key: moon-integration-${{ github.sha }}
-          restore-keys: moon-integration-
-
-      - name: Scope a pull request to the projects it affects
-        run: bun tools/ci-scope.ts
+          key: moon-pr-${{ github.event.number }}-integration-${{ github.sha }}
+          restore-keys: |
+            moon-pr-${{ github.event.number }}-integration-
+            moon-integration-
 
       - name: Tests that rebuild and pack packages, one at a time
+        id: moon
         run: bun run ci:integration
 
-      - name: Save the moon cache for pull requests
-        if: github.event_name == 'push'
+      - name: Report Moon cache hits, misses and timings
+        if: "!cancelled() && (steps.moon.outcome == 'success' || steps.moon.outcome == 'failure')"
+        continue-on-error: true
+        env:
+          MOON_RESTORE_KEY: ${{ steps.restore.outputs.cache-matched-key }}
+        run: bun tools/ci-cache.ts
+
+      - name: Save successful Moon results
+        if: success() && steps.moon.outcome == 'success' && steps.restore.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .moon/cache/blobs
             .moon/cache/manifests
-          key: moon-integration-${{ github.sha }}
+          key: ${{ github.event_name == 'push' && format('moon-integration-{0}', github.sha) || steps.restore.outputs.cache-primary-key }}
 
   check:
     # Without `always()` a failed part would skip this job, and GitHub counts a
@@ -360,6 +390,8 @@ jobs:
         working-directory: apps/web
         run: bunx --no-install playwright install --with-deps chromium firefox webkit
       - name: Browser editing journey
+        env:
+          ZLOZ_NATIVE_BROWSER_CI: '1'
         run: bun run ci:foldkit-zloz
       - name: Upload browser evidence
         if: always()

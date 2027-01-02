@@ -8,6 +8,24 @@ import type {
 
 import { routedEditor } from './ddd-routes';
 
+/** Keep both cameras centred on the same world point across surface resizes.
+ * During a gesture leave the active camera pinned to the pointer. */
+export function preserveCameraCentre(before: EditorState, next: EditorState): EditorState {
+  if (!before.surface || !next.surface || before.surface === next.surface) return next;
+  const dx = (next.surface.width - before.surface.width) / 2;
+  const dy = (next.surface.height - before.surface.height) / 2;
+  const shift = (viewport: EditorState['viewport']) => ({
+    ...viewport,
+    x: viewport.x + dx,
+    y: viewport.y + dy,
+  });
+  return {
+    ...next,
+    viewport: before.gesture.type === 'idle' ? shift(next.viewport) : next.viewport,
+    previousViewport: next.previousViewport ? shift(next.previousViewport) : null,
+  };
+}
+
 const navigation = new Set([
   'NodeFocusChanged',
   'NodeSelected',

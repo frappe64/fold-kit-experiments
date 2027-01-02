@@ -55,9 +55,9 @@ import { SharedBoardMotion } from '../board-motion';
 import { ahead, SharedBoardTitle } from '../board-title';
 import * as DiagramImport from '../likec4/board';
 import { requestLimit } from '../likec4/review';
-import { agentFocusBadges, peerLabel } from './agent-presence';
+import { agentFocusBadges, roster } from './agent-presence';
 import * as Assessment from './assessment';
-import { bridgeEvent, isAuthoredGesture } from './bridge';
+import { bridgeEvent, isAuthoredGesture, preserveCameraCentre } from './bridge';
 import {
   boardWidths,
   domainShortcuts,
@@ -86,8 +86,7 @@ import {
 } from './feed-state';
 import { findMatches, FindTarget } from './find';
 import * as HistoryReview from './history-review';
-import { domainLabel } from './native-connections';
-import { createConnectionsView } from './native-connections';
+import { createConnectionsView, domainLabel, relationshipTrace } from './native-connections';
 import { nodeShell, workshopIcon } from './native-node-shell';
 import * as Opy from './opy';
 import { geometryGraph, pendingGeometryGraph } from './pending-geometry';
@@ -210,8 +209,9 @@ export const Model = Schema.Struct({
   journey: Schema.Struct({ start: Schema.String, via: Schema.Array(Schema.String) }),
   rails: Schema.Struct({ tools: Schema.Boolean, inspector: Schema.Boolean }),
   compactBoard: Schema.Boolean,
-  drawer: Schema.NullOr(Rail),
+  drawer: Schema.NullOr(Schema.Union([Rail, Schema.Literal('journey-map')])),
   activeBoardCommand: BoardCommand,
+  focusedRelationship: Schema.NullOr(Schema.String),
   focusedBoard: Schema.Boolean,
   overviewOpen: Schema.Boolean,
   find: Schema.NullOr(Schema.String),
@@ -366,6 +366,8 @@ export const Message = UiSchema.TaggedEnum({
   SelectedWorkshopLink: { meaning: WorkshopLink },
   SelectedCanvasEmphasis: { emphasis: CanvasEmphasis },
   ChoseJourneyStart: { id: Schema.String },
+  ClickedShowJourneyStep: {},
+  ReturnedToJourney: {},
   FollowedJourneyLink: { id: Schema.String },
   SteppedBackInJourney: { edgeId: Schema.String, depth: Schema.Number },
   SelectedInspector: { inspector: Inspector },
@@ -389,6 +391,7 @@ export const Message = UiSchema.TaggedEnum({
   ChangedHistoryVisibility: { visible: Schema.Boolean },
   ChangedBoardWidth: { compact: Schema.Boolean },
   NavigatedRelationships: { key: Schema.String },
+  ChangedRelationshipFocus: { id: Schema.NullOr(Schema.String) },
   ToggledBoardRail: { rail: Rail },
   FocusedBoardCommand: { name: BoardCommand },
   NavigatedBoardCommands: { name: BoardCommand },
@@ -430,6 +433,7 @@ export const Message = UiSchema.TaggedEnum({
   GotOpyMessage: { room: Room, message: Opy.Message },
   CompletedBoardFocus: {},
   CompletedEdgeReveal: {},
+  CompletedMotionReduction: {},
   GotCouplingMessage: { room: Room, message: CouplingMessage },
   CompletedInspectorFocus: {},
 });
@@ -453,6 +457,16 @@ function focusBoardElement(selector: string, makeFocusable = false) {
   element.focus();
 }
 
+const StopBoardReveals = Command.make('StopBoardReveals', { args: {} }, () =>
+  Effect.sync(() => {
+    const board = document.getElementById('shared-diagram-surface');
+    for (const animation of board?.getAnimations({ subtree: true }) ?? []) {
+      if (animation.id === 'zloz-edge-reveal' || animation.id === 'zloz-hotspot-reveal')
+        animation.cancel();
+    }
+    return Message.CompletedMotionReduction();
+  }),
+);
 const RevealHotspots = Command.make(
   'RevealHotspots',
   {
@@ -814,8 +828,10 @@ const PrepareLayoutPreview = Command.make(
       }),
     ),
 );
-const sharedConnections = createConnectionsView<Message>((id) =>
-  Message.ObservedEditorInput({ event: { type: 'EdgeSelected', id, additive: false } }),
+const previewRelationship = (id: string | null) => Message.ChangedRelationshipFocus({ id });
+const sharedConnections = createConnectionsView<Message>(
+  (id) => Message.ObservedEditorInput({ event: { type: 'EdgeSelected', id, additive: false } }),
+  previewRelationship,
 );
 const AllocateDiagramSession = Command.make('AllocateDiagramSession', { args: {} }, () =>
   Effect.try(() => crypto.randomUUID()).pipe(
@@ -970,6 +986,7 @@ export function init(raw: typeof Props.Type): Return<Model, Message> {
       compactBoard: false,
       drawer: null,
       activeBoardCommand: 'File',
+      focusedRelationship: null,
       focusedBoard: false,
       overviewOpen: false,
       find: null,
@@ -1603,11 +1620,13 @@ export function update(model: Model, message: Message): Return<Model, Message> {
     CompletedInspectorFocus: () => ({ model }),
     CompletedBoardFocus: () => ({ model }),
     CompletedEdgeReveal: () => ({ model }),
+    CompletedMotionReduction: () => ({ model }),
     NavigatedCommandList: ({ id, key }) => ({
       model,
       commands: [NavigateCommandList.make({ id, key })],
     }),
     NavigatedRelationships: ({ key }) => ({ model, commands: [FocusRelationship.make({ key })] }),
+    ChangedRelationshipFocus: ({ id }) => ({ model: { ...model, focusedRelationship: id } }),
     ChangedBoardWidth: ({ compact }) => ({
       model: withRailChange(model, {
         ...model,
@@ -1904,6 +1923,35 @@ export function update(model: Model, message: Message): Return<Model, Message> {
           ) ?? [],
       };
     },
+    ClickedShowJourneyStep: () => {
+      const path = navigableJourney(model);
+      const note = path?.steps.at(-1)?.target ?? path?.start;
+      if (!note || !model.compactBoard || model.drawer !== 'inspector' || model.historyReview)
+        return { model };
+      const result = update(
+        { ...model, drawer: 'journey-map' },
+        canvasEvent({ type: 'NodeRevealRequested', id: note.id }),
+      );
+      return {
+        ...result,
+        commands: [
+          ...(result.commands ?? []),
+          FocusBoardControl.make({ selector: '#journey-return' }),
+        ],
+      };
+    },
+    ReturnedToJourney: () => {
+      if (model.drawer !== 'journey-map') return { model };
+      const path = navigableJourney(model);
+      return {
+        model: { ...model, drawer: 'inspector' as const },
+        commands: [
+          FocusBoardControl.make({
+            selector: path?.start ? '#journey-current-note' : '#board-inspector',
+          }),
+        ],
+      };
+    },
     ChoseJourneyStart: ({ id }) => {
       const graph = session(model).confirmed?.document.graph;
       if (!graph || model.inspector !== 'journey' || editor(model).gesture.type !== 'idle')
@@ -2073,6 +2121,7 @@ export function update(model: Model, message: Message): Return<Model, Message> {
         ? {
             model: {
               ...model,
+              focusedRelationship: null,
               historyReview:
                 baseline === undefined
                   ? review
@@ -2145,6 +2194,7 @@ export function update(model: Model, message: Message): Return<Model, Message> {
             review &&
             HistoryReview.advanceHistory(review, { type: 'ReducedMotionChanged', reducedMotion }),
         },
+        commands: reducedMotion ? [StopBoardReveals.make({})] : [],
       };
     },
     ChangedHistoryVisibility: ({ visible }) => {
@@ -2245,6 +2295,8 @@ export function update(model: Model, message: Message): Return<Model, Message> {
       model: {
         ...model,
         emphasis,
+        drawer:
+          model.drawer === 'journey-map' && emphasis !== 'event-storming' ? null : model.drawer,
         inspector:
           model.inspector === 'journey' && emphasis !== 'event-storming'
             ? ('selection' as const)
@@ -2738,25 +2790,7 @@ export function update(model: Model, message: Message): Return<Model, Message> {
         const before = editor(model);
         const next = updateEditor(before, event);
         if (next === before) return { model };
-        if (!before.surface || !next.surface) return { model: { ...model, editor: next } };
-        // Both views are surface-relative. Leave an active gesture's camera pinned.
-        const dx = (next.surface.width - before.surface.width) / 2;
-        const dy = (next.surface.height - before.surface.height) / 2;
-        const shift = (viewport: EditorState['viewport']) => ({
-          ...viewport,
-          x: viewport.x + dx,
-          y: viewport.y + dy,
-        });
-        return {
-          model: {
-            ...model,
-            editor: {
-              ...next,
-              viewport: before.gesture.type === 'idle' ? shift(next.viewport) : next.viewport,
-              previousViewport: next.previousViewport ? shift(next.previousViewport) : null,
-            },
-          },
-        };
+        return { model: { ...model, editor: preserveCameraCentre(before, next) } };
       }
       const state = session(model);
       if (!state.confirmed) return { model };
@@ -3237,11 +3271,14 @@ function canvasView(
   geometrySaving: boolean,
   overview: boolean | null,
   layoutPreview: Layout.Proposal | null,
+  capture: ReturnType<typeof captureView> | null,
+  focusedRelationship: string | null,
 ) {
   const onEvent = canvasEvent;
   const canShowOverview =
     overview !== null && Boolean(state.surface) && state.graph.nodes.length > 0;
   const editor = routedEditor({ ...state, readOnly: disabled });
+  const trace = relationshipTrace(editor.graph.edges, focusedRelationship, editor.selectedEdges);
   const controls = viewportControlActions(editor);
   const minimap =
     overview === true && canShowOverview
@@ -3272,7 +3309,13 @@ function canvasView(
       viewportCulling: true,
       resizeHandles: true,
       reconnect: true,
-      edgeEditing: { onEdit: onEvent, renderLabel: domainLabel<Message>(connections, onEvent) },
+      edgeAppearance: trace
+        ? (edge) => (edge.id === trace.id ? { stroke: 'var(--accent)', strokeWidth: 5 } : {})
+        : undefined,
+      edgeEditing: {
+        onEdit: onEvent,
+        renderLabel: domainLabel<Message>(connections, onEvent, previewRelationship, trace?.id),
+      },
       policy: {
         canResizeNode: (node) =>
           geometrySaving
@@ -3294,14 +3337,20 @@ function canvasView(
           teamId,
           failedIconAssets.includes(node.icon ?? ''),
           failedIcon,
+          trace?.ends.get(node.id),
         ),
       renderGroupShell: ({ node }) =>
         Ddd.isAggregate(node)
           ? {
               className: 'shared-group domain-aggregate',
+              dataAttributes: { 'data-trace-end': trace?.ends.get(node.id) },
               // The SDK's filled SVG would mask connections to members.
               outline: false,
-              title: { className: 'shared-group-title', description: 'Aggregate' },
+              title: {
+                className: 'shared-group-title',
+                description: 'Aggregate',
+                content: h.span.class('aggregate-name').children(node.label),
+              },
               body: h.span.class('aggregate-type').children('Aggregate'),
             }
           : {
@@ -3417,6 +3466,7 @@ function canvasView(
       h.a.class('board-skip').attr('href', '#shared-diagram-surface').children('Skip to canvas'),
     ),
     h.p.attr('role', 'status').attr('data-flow-status', '').children(status.defaultText),
+    ...(capture ? [capture] : []),
   );
 }
 
@@ -3479,8 +3529,14 @@ function sourceExportPanelView(
   });
 }
 
-function workshopJourneyPanel(h: Html.H<Message>, graph: ZlozGraph, cursor: Model['journey']) {
+function workshopJourneyPanel(
+  h: Html.H<Message>,
+  graph: ZlozGraph,
+  cursor: Model['journey'],
+  compact: boolean,
+) {
   return journeyView(h, journey(graph, cursor), {
+    show: compact ? Message.ClickedShowJourneyStep() : null,
     start: (id) => Message.ChoseJourneyStart({ id }),
     follow: (id) => Message.FollowedJourneyLink({ id }),
     back: (edgeId, depth) => Message.SteppedBackInJourney({ edgeId, depth }),
@@ -4244,6 +4300,13 @@ export function view(model: Model, h: Html.H<Message>) {
   }
   const state = session(model);
   const status = saveStatus(model);
+  const retryLabel =
+    (state.pending?.status === 'uncertain' || !isLiveConnection(model.connection)) &&
+    model.connection._tag !== 'Denied'
+      ? state.pending
+        ? 'Retry saved request'
+        : 'Reconnect'
+      : null;
   const waiting = state.pending !== null || model.queuedMove !== null;
   const disabled =
     waiting ||
@@ -4272,6 +4335,12 @@ export function view(model: Model, h: Html.H<Message>) {
     : undefined;
   const toolsOpen = railVisible(model, 'tools');
   const inspectorOpen = railVisible(model, 'inspector');
+  const participants = roster(model.peers, model.room.generation);
+  const path =
+    model.drawer === 'journey-map' && state.confirmed && !model.focusedBoard
+      ? journey(state.confirmed.document.graph, model.journey)
+      : null;
+  const currentNote = path?.steps.at(-1)?.target ?? path?.start;
   const showOpy = model.inspector === 'opy' && opyAvailable(model);
   const accessEnded = model.connection._tag === 'Denied';
   const layout = !accessEnded && model.layout._tag === 'Ready' ? model.layout.proposal : null;
@@ -4364,35 +4433,43 @@ export function view(model: Model, h: Html.H<Message>) {
                     ),
                   ),
               ),
-              h.span
-                .attr('role', 'status')
-                .attr('data-save-status', status)
-                .attr('aria-live', 'polite')
-                .children(status),
-              ...((state.pending?.status === 'uncertain' || !isLiveConnection(model.connection)) &&
-              model.connection._tag !== 'Denied'
-                ? [
-                    h.button
-                      .attr('type', 'button')
-                      .on('click', Message.ClickedRetry())
-                      .children(state.pending ? 'Retry saved request' : 'Reconnect'),
-                  ]
-                : []),
+              h.div
+                .class('board-sync')
+                .children(
+                  h.span
+                    .attr('role', 'status')
+                    .attr('data-save-status', status)
+                    .attr('aria-live', 'polite')
+                    .children(status),
+                  ...(retryLabel
+                    ? [
+                        h.button
+                          .attr('type', 'button')
+                          .attr('aria-label', retryLabel)
+                          .attr('title', retryLabel)
+                          .on('click', Message.ClickedRetry())
+                          .children(teamIcon(h, 'arrow-clockwise')),
+                      ]
+                    : []),
+                ),
               h.details.class('board-popover board-presence').children(
                 h.summary
-                  .attr('aria-label', `Here now · ${model.peers.length}`)
-                  .children(teamIcon(h, 'users-three'), String(model.peers.length)),
+                  .attr('aria-label', 'Here now · ' + participants.summary)
+                  .attr('title', participants.summary)
+                  .children(teamIcon(h, 'users-three'), String(participants.entries.length)),
                 h.div
                   .class('board-popover-content presence')
                   .attr('aria-label', 'Teammates in this diagram')
                   .children(
-                    model.peers.length
-                      ? model.peers.map((peer) =>
-                          (peer.kind === 'agent'
-                            ? h.span.class('presence-agent')
-                            : h.span
-                          ).children(peerLabel(peer, peer.connectionId === model.room.generation)),
-                        )
+                    participants.entries.length
+                      ? [
+                          h.strong.children(participants.summary),
+                          ...participants.entries.map((entry) =>
+                            (entry.kind === 'agent' ? h.span.class('presence-agent') : h.span)
+                              .key(entry.key)
+                              .children(entry.label),
+                          ),
+                        ]
                       : [h.span.children('No teammates reported yet.')],
                   ),
               ),
@@ -4654,80 +4731,105 @@ export function view(model: Model, h: Html.H<Message>) {
                 ]
               : [],
           ),
-        h.div
-          .class('canvas-column')
-          .children(
-            h.div
-              .class('canvas-alerts')
-              .children(
-                ...(model.error || state.notice
-                  ? [h.p.attr('role', 'alert').children(model.error || state.notice)]
-                  : []),
-                ...(model.role === 'viewer'
-                  ? [h.p.children('Viewer access. You can explore and export this diagram.')]
-                  : []),
-                ...(model.queuedMove?._tag === 'Blocked'
-                  ? [
-                      h.p
-                        .attr('role', 'alert')
-                        .children(
-                          'A queued move could not be applied safely. Your queued positions are retained; discard them to continue.',
-                        ),
-                    ]
-                  : []),
-                ...(model.queuedMove?._tag === 'Blocked' && model.connection._tag !== 'Denied'
-                  ? [
-                      h.button
-                        .attr('type', 'button')
-                        .disabled(isAuthoredGesture(currentEditor.gesture))
-                        .on('click', Message.ClickedDiscardQueuedMove())
-                        .children('Discard queued moves'),
-                    ]
-                  : []),
-              ),
-            canvasView(
-              h,
-              currentEditor,
-              canvasDisabled,
-              model.peers,
-              model.room.generation,
-              model.room.teamId,
-              model.failedIconAssets,
-              waiting,
-              accessEnded ? null : model.overviewOpen,
-              !layoutStale && isLiveConnection(model.connection) ? layout : null,
+        h.div.class('canvas-column').children(
+          h.div
+            .class('canvas-alerts')
+            .children(
+              ...(model.error || state.notice
+                ? [h.p.attr('role', 'alert').children(model.error || state.notice)]
+                : []),
+              ...(model.role === 'viewer'
+                ? [h.p.children('Viewer access. You can explore and export this diagram.')]
+                : []),
+              ...(model.queuedMove?._tag === 'Blocked'
+                ? [
+                    h.p
+                      .attr('role', 'alert')
+                      .children(
+                        'A queued move could not be applied safely. Your queued positions are retained; discard them to continue.',
+                      ),
+                  ]
+                : []),
+              ...(model.queuedMove?._tag === 'Blocked' && model.connection._tag !== 'Denied'
+                ? [
+                    h.button
+                      .attr('type', 'button')
+                      .disabled(isAuthoredGesture(currentEditor.gesture))
+                      .on('click', Message.ClickedDiscardQueuedMove())
+                      .children('Discard queued moves'),
+                  ]
+                : []),
             ),
-            ...(model.emphasis === 'ddd' &&
-            model.domain._tag !== 'Closed' &&
-            !accessEnded &&
-            !model.historyReview &&
-            model.role !== 'viewer'
-              ? [
-                  dddPanel(
-                    h,
-                    model.domain,
-                    currentEditor,
-                    domainMessage,
-                    !isLiveConnection(model.connection)
-                      ? 'offline'
-                      : disabled || currentEditor.gesture.type !== 'idle'
-                        ? 'busy'
-                        : 'ready',
-                  ),
-                ]
-              : []),
-            ...(workshopMode && !accessEnded && !model.historyReview
-              ? [
-                  workshopBar(h, model, disabled),
-                  ...(model.capture._tag !== 'Closed' && model.role !== 'viewer'
-                    ? [captureView(h, model.capture, model.stage)]
-                    : []),
-                ]
-              : []),
-            ...(!accessEnded && model.layout._tag !== 'Closed'
-              ? [layoutPanel(model, h, layoutReason)]
-              : []),
+          canvasView(
+            h,
+            currentEditor,
+            canvasDisabled,
+            model.peers,
+            model.room.generation,
+            model.room.teamId,
+            model.failedIconAssets,
+            waiting,
+            accessEnded ? null : model.overviewOpen,
+            !layoutStale && isLiveConnection(model.connection) ? layout : null,
+            workshopMode &&
+              !accessEnded &&
+              !model.historyReview &&
+              model.capture._tag !== 'Closed' &&
+              model.role !== 'viewer'
+              ? captureView(h, model.capture, model.stage)
+              : null,
+            model.focusedRelationship,
           ),
+          ...(model.emphasis === 'ddd' &&
+          model.domain._tag !== 'Closed' &&
+          !accessEnded &&
+          !model.historyReview &&
+          model.role !== 'viewer'
+            ? [
+                dddPanel(
+                  h,
+                  model.domain,
+                  currentEditor,
+                  domainMessage,
+                  !isLiveConnection(model.connection)
+                    ? 'offline'
+                    : disabled || currentEditor.gesture.type !== 'idle'
+                      ? 'busy'
+                      : 'ready',
+                ),
+              ]
+            : []),
+          ...(workshopMode && !accessEnded && !model.historyReview
+            ? [
+                path
+                  ? h.button
+                      .id('journey-return')
+                      .class('workshop-bar journey-return')
+                      .attr('type', 'button')
+                      .on('click', Message.ReturnedToJourney())
+                      .on(
+                        'keydown',
+                        HtmlKeyboard.shortcuts([
+                          { key: 'Escape', message: Message.ReturnedToJourney() },
+                        ]),
+                        { preventDefault: true },
+                      )
+                      .children(
+                        teamIcon(h, 'arrow-left'),
+                        'Back to journey',
+                        h.span.children(
+                          path.changed || !currentNote
+                            ? 'Path changed'
+                            : `Step ${path.steps.length + 1} · ${currentNote.label}`,
+                        ),
+                      )
+                  : workshopBar(h, model, disabled),
+              ]
+            : []),
+          ...(!accessEnded && model.layout._tag !== 'Closed'
+            ? [layoutPanel(model, h, layoutReason)]
+            : []),
+        ),
         h.aside
           .id('board-inspector')
           .class('editor-inspector')
@@ -4800,6 +4902,7 @@ export function view(model: Model, h: Html.H<Message>) {
                                     workshopJourneyPanel,
                                     state.confirmed.document.graph,
                                     model.journey,
+                                    model.compactBoard,
                                   )
                                 : h.p.children('Opening diagram…'),
                           ]

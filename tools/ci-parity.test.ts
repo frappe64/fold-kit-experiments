@@ -20,6 +20,8 @@ import vitestConfig from '../vitest.config';
 const root = join(import.meta.dir, '..');
 
 interface Step {
+  readonly id?: string;
+  readonly 'continue-on-error'?: boolean;
   readonly run?: string;
   readonly uses?: string;
   readonly if?: string;
@@ -278,6 +280,7 @@ describe('CI runs root ci:* scripts of moon tasks', () => {
     steps.flatMap(({ run }) => (run === undefined ? [] : [{ job, run: run.trim() }])),
   );
   const SETUP = [
+    /^bun tools\/ci-cache\.ts$/,
     /^bun install --frozen-lockfile$/,
     /^bunx (?:--no-install )?playwright install /,
     /^bun tools\/ci-scope\.ts(?: --(?:only|except) [a-z,-]+)?$/,
@@ -300,6 +303,27 @@ describe('CI runs root ci:* scripts of moon tasks', () => {
       ({ job, run }) => job !== GATE && !SETUP.some((pattern) => pattern.test(run)),
     );
     expect(checks).toEqual(jobs.map((job) => ({ job, run: `bun run ${scriptOfJob(job)}` })));
+  });
+
+  test('only the ordinary browser job opts into two native workers', () => {
+    const journey = ci.jobs['foldkit-zloz']?.steps.find(
+      ({ run }) => run === 'bun run ci:foldkit-zloz',
+    );
+    const workers = (env: Record<string, string>) => {
+      const result = Bun.spawnSync(
+        [
+          process.execPath,
+          '-e',
+          'import config from "./playwright.zloz.config.ts"; console.log(config.workers)',
+        ],
+        { cwd: join(root, 'apps/web'), env: { CI: 'true', ...env } },
+      );
+      expect(result.exitCode).toBe(0);
+      return Number(result.stdout.toString().trim());
+    };
+    expect(workers({})).toBe(1);
+    expect(workers({ ...journey?.env })).toBe(2);
+    expect(workers({ ...journey?.env, ZLOZ_QUALIFICATION_URL: 'http://127.0.0.1:4387' })).toBe(1);
   });
 
   test('the required check passes only when every part of it has', () => {
@@ -405,7 +429,7 @@ describe('CI runs root ci:* scripts of moon tasks', () => {
       );
   });
 
-  test("a pull request reads main's cache, and main fills it without reading", () => {
+  test('a PR prefers its own results and falls back to main, which never restores', () => {
     // main's run is the full one the release trains trust: it never reads a cache.
     expect(ci.env?.MOON_CACHE).toBe(
       "${{ github.event_name == 'pull_request' && 'read-write' || 'write' }}",
@@ -423,15 +447,34 @@ describe('CI runs root ci:* scripts of moon tasks', () => {
       expect(index('restore')).toBeGreaterThan(-1);
       expect(index('restore')).toBeLessThan(run);
       expect(index('save')).toBeGreaterThan(run);
-      expect(restore?.if).toBe("github.event_name == 'pull_request'");
+      const scope = steps.findIndex(({ run }) => run?.startsWith('bun tools/ci-scope.ts'));
+      expect(index('restore')).toBeGreaterThan(scope);
+      expect(steps.filter(({ uses }) => uses?.startsWith('actions/cache/'))).toHaveLength(2);
+      expect(restore?.id).toBe('restore');
+      expect(restore?.if).toBe("github.event_name == 'pull_request' && env.MOON_SHARE != 'none'");
+      const prefix = `moon-pr-\${{ github.event.number }}-${job}-`;
       expect(restore?.with).toEqual({
         path,
-        key: `moon-${job}-\${{ github.sha }}`,
-        'restore-keys': `moon-${job}-`,
+        key: prefix + '${{ github.sha }}',
+        'restore-keys': `${prefix}\nmoon-${job}-\n`,
       });
-      // Only main saves, so a pull request can neither fill nor replace what others read.
-      expect(save?.if).toBe("github.event_name == 'push'");
-      expect(save?.with).toEqual({ path, key: `moon-${job}-\${{ github.sha }}` });
+      expect(steps[run]?.id).toBe('moon');
+      expect(save?.if).toBe(
+        "success() && steps.moon.outcome == 'success' && steps.restore.outputs.cache-hit != 'true'",
+      );
+      expect(save?.with).toEqual({
+        path,
+        key: `\${{ github.event_name == 'push' && format('moon-${job}-{0}', github.sha) || steps.restore.outputs.cache-primary-key }}`,
+      });
+      const summary = steps[run + 1];
+      expect(summary?.run).toBe('bun tools/ci-cache.ts');
+      expect(summary?.if).toBe(
+        "!cancelled() && (steps.moon.outcome == 'success' || steps.moon.outcome == 'failure')",
+      );
+      expect(summary?.['continue-on-error']).toBe(true);
+      expect(summary?.env).toEqual({
+        MOON_RESTORE_KEY: '${{ steps.restore.outputs.cache-matched-key }}',
+      });
     }
   });
 

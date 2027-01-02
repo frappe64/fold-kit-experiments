@@ -3,6 +3,7 @@ import { themePreferenceStorageKey } from '../editor/theme-preference';
 import '@fontsource-variable/inter/wght.css';
 import zlozMark from '../../../../docs/assets/zloz/final/mark.svg?raw';
 interface Props {
+  deferFont?: boolean;
   title?: string;
   heading?: string;
   mainLabel?: string;
@@ -19,7 +20,7 @@ const {
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang="en" data-defer-font={Astro.props.deferFont}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -82,7 +83,11 @@ const {
     --gold: #f5ce60;
     --coral: #fa8b79;
     --periwinkle: #b3c9fc;
-    --ui-font: 'Inter Variable', sans-serif;
+    --ui-font: 'Inter Variable', system-ui, sans-serif;
+  }
+  /* Keep the landing canvas ahead of the font on a constrained connection. */
+  :root[data-defer-font]:not(:has([data-flow-surface])) {
+    --ui-font: system-ui, sans-serif;
   }
   :root[data-flow-initial-color-scheme='dark']:not(:has([data-flow-workbench-color-scheme])),
   :root:has([data-flow-workbench-color-scheme='dark']) {
@@ -922,6 +927,64 @@ const {
     }
     .workbench-canvas {
       padding: 6px;
+    }
+  }
+
+  /* The Groups canvas uses the shared layout and its own fit geometry. */
+  @media (max-width: 760px) {
+    [data-effect-ui-workbench='architecture'] .workbench-layout {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 48% minmax(0, 1fr);
+    }
+    [data-effect-ui-workbench='architecture'] .workbench-layout--collapsed {
+      grid-template-columns: 52px minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+    }
+    [data-effect-ui-workbench='architecture'] .workbench-sidebar-heading {
+      padding: 4px 10px;
+    }
+    [data-effect-ui-workbench='architecture']
+      .workbench-layout--collapsed
+      .workbench-sidebar-heading {
+      padding: 4px;
+    }
+    [data-effect-ui-workbench='architecture'] .workbench-sidebar-toggle,
+    [data-effect-ui-workbench='architecture'] .workbench-rail-fit {
+      width: 44px;
+      min-height: 44px;
+    }
+    [data-effect-ui-workbench='architecture'] .workbench-rail-fit {
+      margin: 4px;
+    }
+    [data-effect-ui-workbench='architecture'] .workbench-theme {
+      padding: 0 10px 4px;
+    }
+  }
+
+  @media (min-width: 600px) and (max-height: 540px) {
+    [data-effect-ui-workbench='architecture'] .workbench-layout:not(.workbench-layout--collapsed) {
+      grid-template-columns: min(42vw, 21rem) minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+    }
+  }
+
+  @media (max-width: 760px), (max-height: 540px) {
+    [data-effect-ui-workbench='architecture'] .workbench-sidebar-content {
+      overflow-y: auto;
+    }
+    [data-effect-ui-workbench='architecture'] .workbench-sections {
+      display: flex;
+      overflow-x: auto;
+      padding: 4px 6px;
+    }
+    [data-effect-ui-workbench='architecture'] .workbench-sections button {
+      flex: none;
+      font-size: 13px;
+      padding: 9px 8px;
+      min-height: 44px;
+    }
+    [data-effect-ui-workbench='architecture'] .workbench-sidebar-scroll {
+      min-height: 7rem;
     }
   }
 

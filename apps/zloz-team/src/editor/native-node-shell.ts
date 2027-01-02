@@ -24,6 +24,7 @@ export function nodeShell<M>(
   team: string,
   iconFailed: boolean,
   onIconFailure: (icon: string) => M,
+  traceEnd?: string,
 ): NativeNodeShell<M> {
   const architecture = node.architecture;
   const c4 = architecture?.family === 'c4' ? c4Appearance(architecture) : null;
@@ -47,6 +48,7 @@ export function nodeShell<M>(
     className: selected ? 'shared-node is-selected' : 'shared-node',
     outline: false,
     dataAttributes: {
+      'data-trace-end': traceEnd,
       'data-architecture': architecture?.family ?? 'untyped',
       'data-ddd-role': architecture?.family === 'ddd' ? architecture.role : undefined,
       'data-workshop-role':

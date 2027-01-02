@@ -937,10 +937,24 @@ describe('Astro + private Alchemy Worker + D1 + Domain Durable Object', () => {
     if (evidence)
       await writeFile(join(evidence, 'layout.json'), JSON.stringify({ desktop, narrow }, null, 2));
     expect(narrow.documentWidth).toBe(narrow.width);
-    await reviewer.setViewportSize({ width: 1440, height: 900 });
-
+    const show = reviewer.getByRole('button', { name: 'Show on board', exact: true });
+    await show.press('Enter', { timeout: 3000 });
+    const returnToTrail = reviewer.getByRole('button', { name: /Back to journey/ });
+    await browserExpect(returnToTrail).toBeFocused();
+    await browserExpect(returnToTrail).toContainText('Step 4 · Issue refund');
+    await browserExpect(reviewer.locator('#board-inspector')).toBeHidden();
+    await browserExpect(reviewer.locator('#shared-diagram-surface')).toHaveCSS('width', '390px');
+    await capture(reviewer, 'journey-map');
     await renameNode(peer, 'Refund declined', 'Refund delayed');
     await browserExpect(node(reviewer, 'Refund delayed')).toBeVisible();
+    await browserExpect(returnToTrail).toBeFocused();
+    await returnToTrail.press('Escape');
+    await browserExpect(reviewer.locator('#journey-current-note')).toBeFocused();
+    await browserExpect(reviewer.locator('.journey-overview figcaption')).toHaveText(
+      'Step 4 · Issue refund',
+    );
+    await reviewer.setViewportSize({ width: 1440, height: 900 });
+
     await reviewer.getByRole('button', { name: 'History', exact: true }).click();
     const review = reviewer.getByRole('region', { name: 'Board history' });
     const scrub = review.getByRole('slider', { name: 'Review version' });
@@ -957,6 +971,19 @@ describe('Astro + private Alchemy Worker + D1 + Domain Durable Object', () => {
     await browserExpect(review).toContainText('Read-only · Version 1');
     await browserExpect(node(reviewer, 'Refund declined')).toBeVisible();
     await capture(reviewer, 'rewind-pinned');
+    await reviewer.setViewportSize({ width: 390, height: 844 });
+    const comparison = review.getByLabel('Compare with');
+    await comparison.selectOption('0');
+    await browserExpect(comparison).toBeInViewport({ ratio: 1 });
+    await browserExpect(review).toContainText('Read-only · Version 1');
+    const changes = review.getByRole('button', { name: /Changes from version 0/ });
+    await changes.press('Enter');
+    await browserExpect(review.locator('#history-diff')).toBeVisible();
+    await reviewer.keyboard.press('Escape');
+    await browserExpect(review.locator('#history-diff')).toBeHidden();
+    await browserExpect(node(reviewer, 'Issue refund')).toBeInViewport({ ratio: 0.95 });
+    await capture(reviewer, 'rewind-narrow');
+    await reviewer.setViewportSize({ width: 1440, height: 900 });
     await review.getByRole('button', { name: 'Back to live' }).press('Enter');
     for (const page of [reviewer, peer]) {
       await browserExpect(node(page, 'Refund queued')).toBeVisible();
@@ -1028,7 +1055,10 @@ describe('Astro + private Alchemy Worker + D1 + Domain Durable Object', () => {
               [root.getAttribute('data-test-hotspot-motion'), status].filter(Boolean).join(' '),
             );
           }
-          return animate.call(this, keyframes, options);
+          const animation = animate.call(this, keyframes, options);
+          if (status === 'resolved' && document.documentElement.dataset.holdResolution)
+            animation.pause();
+          return animation;
         };
       });
       const page = await context.newPage();
@@ -1047,6 +1077,63 @@ describe('Astro + private Alchemy Worker + D1 + Domain Durable Object', () => {
     ]);
     return { owner, editor, viewer, api, data, write };
   }
+
+  test('aggregate names recover on focus and selection without resizing the group', async () => {
+    const browser = await chromium.launch();
+    await using _browser = { [Symbol.asyncDispose]: () => browser.close() };
+    const graph = orderBoard();
+    const label = 'Order processing and inventory reservation boundary';
+    const { owner } = await openWorkshop(browser, {
+      ...graph,
+      nodes: graph.nodes.map((node) =>
+        node.label === 'Order boundary' ? { ...node, label } : node,
+      ),
+    });
+    await owner.getByLabel('Canvas emphasis').selectOption('ddd');
+    const group = owner.locator('.domain-aggregate');
+    const title = group.locator('.shared-group-title');
+    await browserExpect(title).toHaveAccessibleName(new RegExp(label));
+    const size = await group.boundingBox();
+    const clipped = () =>
+      title
+        .locator('.aggregate-name')
+        .evaluate((el) => el.scrollWidth > el.clientWidth + 1, undefined, { timeout: 2000 });
+    expect(await clipped()).toBe(true);
+    await title.hover();
+    expect(await clipped()).toBe(false);
+    await owner.mouse.move(0, 0);
+    await title.focus();
+    expect(await clipped()).toBe(false);
+    if (process.env.ZLOZ_DESIGN_PASS_EVIDENCE)
+      await group.screenshot({
+        path: join(process.env.ZLOZ_DESIGN_PASS_EVIDENCE, 'aggregate.png'),
+      });
+    await title.press('Enter');
+    await browserExpect(title).toHaveAttribute('aria-pressed', 'true');
+    await owner.getByLabel('Canvas emphasis').focus();
+    expect(await clipped()).toBe(false);
+    expect(await group.boundingBox()).toEqual(size);
+  }, 60000);
+
+  test('Here now counts one person across two live tabs', async () => {
+    const browser = await chromium.launch();
+    await using _browser = { [Symbol.asyncDispose]: () => browser.close() };
+    const { owner } = await openWorkshop(browser);
+    const tab = await owner.context().newPage();
+    await tab.goto(owner.url());
+    await browserExpect(tab.locator('[data-save-status]')).toHaveText('Saved');
+    const roster = tab.locator('.board-presence');
+    await roster.locator('summary').press('Enter');
+    await browserExpect(roster).toContainText('2 connections', { timeout: 10000 });
+    await browserExpect(roster.locator('summary')).toHaveAccessibleName(
+      'Here now · 3 people · 0 agents',
+    );
+    await browserExpect(roster.getByText(/\(you\)/)).toHaveCount(1);
+    if (process.env.ZLOZ_DESIGN_PASS_EVIDENCE)
+      await roster
+        .locator('.presence')
+        .screenshot({ path: join(process.env.ZLOZ_DESIGN_PASS_EVIDENCE, 'roster.png') });
+  }, 60000);
 
   test('DDD routing keeps relationship controls clear and uses the same visible and interactive paths', async () => {
     const browser = await chromium.launch();
@@ -1112,6 +1199,58 @@ describe('Astro + private Alchemy Worker + D1 + Domain Durable Object', () => {
       await owner.screenshot({
         path: join(process.env.ZLOZ_DESIGN_PASS_EVIDENCE, 'ddd-routed.png'),
       });
+    const stroke = owner.locator('[data-flow-edge-stroke="tactical:persists"]');
+    const hit = owner.locator('[data-flow-edge="tactical:persists"]');
+    const hitWidth = await hit.getAttribute('stroke-width');
+    const original = await stroke.evaluate((el) => getComputedStyle(el).strokeWidth);
+    const persists = links.filter({ hasText: 'Persists' });
+    const emits = links.filter({ hasText: 'Emits' });
+    const source = owner.locator('[data-trace-end="source"]');
+    const target = owner.locator('[data-trace-end="target"]');
+    await persists.focus();
+    await browserExpect(stroke).not.toHaveCSS('stroke-width', original, { timeout: 2000 });
+    await browserExpect(source).toHaveAttribute('data-flow-node', 'Order store');
+    await browserExpect(target).toHaveAttribute('data-flow-node', 'Order');
+    await browserExpect(persists).toHaveAttribute('aria-pressed', 'false');
+    await browserExpect(hit).toHaveAttribute('stroke-width', hitWidth ?? '');
+    await browserExpect(viewer.locator('[data-trace-end]')).toHaveCount(0);
+    await persists.press('Enter');
+    await browserExpect(persists).toHaveAttribute('aria-pressed', 'true');
+    await emits.focus();
+    await browserExpect(source).toHaveAttribute('data-flow-node', 'Order');
+    await browserExpect(target).toHaveAttribute('data-flow-node', 'Order placed');
+    await browserExpect(persists).toHaveAttribute('aria-pressed', 'true');
+    const browse = owner.getByRole('button', { name: 'Browse relationships' });
+    await browse.press('Enter');
+    const list = owner.locator('#relationship-list');
+    await browserExpect(list.getByRole('button', { name: /Persists/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await list.getByRole('button', { name: /Emits/ }).focus();
+    await browserExpect(emits).toHaveAttribute('data-traced', 'true');
+    await owner.keyboard.press('Escape');
+    await browserExpect(browse).toBeFocused();
+    await browserExpect(source).toHaveAttribute('data-flow-node', 'Order store');
+    await browserExpect(persists).toHaveAttribute('data-traced', 'true');
+    if (process.env.ZLOZ_DESIGN_PASS_EVIDENCE)
+      await owner.screenshot({ path: join(process.env.ZLOZ_DESIGN_PASS_EVIDENCE, 'trace.png') });
+    await viewer.getByLabel('Canvas emphasis').selectOption('ddd');
+    await viewer.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    await viewer.getByRole('button', { name: 'Browse relationships' }).press('Enter');
+    await viewer.locator('#relationship-list').getByRole('button', { name: /Emits/ }).focus();
+    await browserExpect(viewer.locator('[data-trace-end="target"]')).toHaveAttribute(
+      'data-flow-node',
+      'Order placed',
+    );
+    if (process.env.ZLOZ_DESIGN_PASS_EVIDENCE)
+      await viewer.screenshot({
+        path: join(process.env.ZLOZ_DESIGN_PASS_EVIDENCE, 'trace-list.png'),
+      });
+    await browserExpect(owner.locator('.shared-editor')).toHaveAttribute(
+      'data-confirmed-version',
+      '0',
+    );
     const response = await fetch(api + '/export', { headers: { cookie: data.viewer.cookie } });
     expect(parseGraph(await response.text()).edges).toEqual(graph.edges);
   }, 60000);
@@ -1261,6 +1400,77 @@ describe('Astro + private Alchemy Worker + D1 + Domain Durable Object', () => {
     await browserExpect(button('Add element')).toBeInViewport({ ratio: 1 });
     await field('Name').press('Escape');
     await browserExpect(owner.locator('#shared-diagram-surface')).toBeFocused();
+  }, 60000);
+
+  test('board geometry holds through connection, mode changes and a wrapping navigation dock', async () => {
+    const browser = await chromium.launch();
+    await using _browser = { [Symbol.asyncDispose]: () => browser.close() };
+    const { owner } = await openWorkshop(browser);
+    const mode = owner.getByLabel('Canvas emphasis');
+    await owner.setViewportSize({ width: 390, height: 740 });
+    await owner.addInitScript(() => {
+      const sample = () => {
+        const board = document.querySelector('#shared-diagram-surface');
+        if (!board) return requestAnimationFrame(sample);
+        document.documentElement.dataset.firstTop = String(board.getBoundingClientRect().top);
+      };
+      requestAnimationFrame(sample);
+    });
+    await owner.reload();
+    await browserExpect(owner.locator('[data-save-status]')).toHaveText('Saved');
+    await browserExpect(owner.locator('html')).toHaveAttribute('data-first-top', /\d+/);
+    const firstTop = Number(await owner.locator('html').getAttribute('data-first-top'));
+    const settledTop = await owner
+      .locator('#shared-diagram-surface')
+      .evaluate((el) => el.getBoundingClientRect().top);
+    // Linux and macOS use different system fonts. Exercise wider labels on either host.
+    const wideLabels = await owner.addStyleTag({
+      content:
+        '.board-command-bar .board-menu > button, .canvas-mode select { letter-spacing: 0.6px !important }',
+    });
+    const wideTop = await owner
+      .locator('#shared-diagram-surface')
+      .evaluate((el) => el.getBoundingClientRect().top);
+    await wideLabels.evaluate((style) => {
+      style.parentNode?.removeChild(style);
+    });
+    await mode.selectOption('event-storming');
+    await owner.getByRole('button', { name: 'Edit', exact: true }).press('Enter');
+    await owner.getByText('Rapid capture', { exact: true }).first().press('Enter');
+    const titles = owner.getByRole('textbox', { name: 'Note titles' });
+    await browserExpect(titles).toBeFocused();
+    await titles.fill('Refund approved');
+    const issues: string[] = [];
+    if (Math.abs(settledTop - firstTop) > 1) issues.push('Canvas moved on connect');
+    if (settledTop > 145 || wideTop > 145)
+      issues.push(`Extra toolbar row at 390 (normal ${settledTop}px, wider labels ${wideTop}px)`);
+    for (const width of [320, 375, 389, 390, 391, 414, 740, 768, 1440]) {
+      await owner.setViewportSize({ width, height: width === 740 ? 320 : 740 });
+      const geometry = await mode.evaluate((select) => {
+        const panel = document.querySelector('.capture-panel')!.getBoundingClientRect();
+        const nav = document.querySelector('.board-navigation')!.getBoundingClientRect();
+        const stage = document.querySelector('.workshop-bar')!.getBoundingClientRect();
+        const style = getComputedStyle(select);
+        const context = document.createElement('canvas').getContext('2d')!;
+        context.font = style.font;
+        const text = context.measureText('Event Storming').width;
+        const available =
+          select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        return {
+          gap: nav.top - panel.bottom,
+          stageClear: stage.bottom <= panel.top || stage.right <= panel.left,
+          fits: available >= text + 18,
+          overflow: document.documentElement.scrollWidth > innerWidth,
+        };
+      });
+      if (geometry.gap < 4) issues.push('Capture overlaps navigation at ' + width);
+      if (!geometry.stageClear) issues.push('Capture overlaps workshop stage at ' + width);
+      if (!geometry.fits) issues.push('Mode clipped at ' + width);
+      if (geometry.overflow) issues.push('Page overflow at ' + width);
+    }
+    await titles.press('Escape');
+    await browserExpect(titles).toHaveValue('Refund approved');
+    expect(issues).toEqual([]);
   }, 60000);
 
   test('rapid capture keeps focus, shares ordered notes and supports keyboard reordering', async () => {
@@ -1433,8 +1643,13 @@ describe('Astro + private Alchemy Worker + D1 + Domain Durable Object', () => {
     await owner.getByRole('button', { name: 'Undo my last edit' }).click();
     await browserExpect(badge(editor)).toHaveText('Open question');
     await saw(editor, 'open');
+    await editor.evaluate(() => {
+      document.documentElement.dataset.holdResolution = 'true';
+    });
     await owner.getByRole('button', { name: 'Resolve hotspot' }).click();
     await browserExpect(badge(editor)).toHaveText('✓ Resolved');
+    const rings = () => badge(editor).evaluate((el) => el.getAnimations({ subtree: true }).length);
+    await browserExpect.poll(rings).toBe(1);
     await editor.getByRole('button', { name: 'Select What needs discussion?' }).click();
     await viewer.getByRole('button', { name: 'My preferences' }).click();
     await viewer.getByLabel('Board motion').selectOption('reduce');
@@ -1446,6 +1661,8 @@ describe('Astro + private Alchemy Worker + D1 + Domain Durable Object', () => {
     await browserExpect(badge(viewer)).toHaveText('Open question');
     await browserExpect(motion(viewer)).not.toHaveAttribute('data-test-hotspot-motion', /./);
     await saw(editor, 'open resolved open');
+    await browserExpect.poll(rings).toBe(0);
+    await browserExpect(badge(editor)).toHaveText('Open question');
     const exported = await fetch(api + '/export', { headers: { cookie: data.editor.cookie } });
     expect(exported.ok).toBe(true);
     expect(parseGraph(await exported.text()).nodes).toEqual(
@@ -3720,6 +3937,12 @@ describe('Astro + private Alchemy Worker + D1 + Domain Durable Object', () => {
           const animate = Element.prototype.animate;
           Element.prototype.animate = function (keyframes, options) {
             const edge = this.getAttribute('data-flow-edge-stroke');
+            if (
+              edge &&
+              Array.isArray(keyframes) &&
+              keyframes.some((frame) => frame.markerEnd === 'none')
+            )
+              document.documentElement.dataset.hiddenArrow = edge;
             if (edge)
               document.documentElement.setAttribute(
                 'data-test-edge-motion',
@@ -3727,7 +3950,11 @@ describe('Astro + private Alchemy Worker + D1 + Domain Durable Object', () => {
                   .filter(Boolean)
                   .join(' '),
               );
-            return animate.call(this, keyframes, options);
+            const animation = animate.call(this, keyframes, options);
+            // Hold the draw mid-flight so a preference change is deterministic even on slow CI.
+            if (edge && this.ownerDocument.documentElement.dataset.holdReveal === 'true')
+              animation.pause();
+            return animation;
           };
         });
         return { context, page: await context.newPage() };
@@ -3769,11 +3996,15 @@ describe('Astro + private Alchemy Worker + D1 + Domain Durable Object', () => {
       const during = await moving.getAttribute('data-flow-x');
       const version = editor.page.locator('[data-confirmed-version]');
       await browserExpect(version).toHaveAttribute('data-confirmed-version', '0');
+      await editor.page.evaluate(() => {
+        document.documentElement.dataset.holdReveal = 'true';
+      });
 
       await owner.page.getByRole('button', { name: 'Connect from Beta: out', exact: true }).click();
       await owner.page.getByRole('button', { name: 'Connect to Gamma: in', exact: true }).click();
       await browserExpect.poll(() => motions(owner.page)).toHaveLength(1);
       const [createdEdge] = await motions(owner.page);
+      expect(await owner.page.locator('html').getAttribute('data-hidden-arrow')).toBeNull();
       await browserExpect(version).toHaveAttribute('data-confirmed-version', '1');
       expect(await moving.getAttribute('data-flow-x')).toBe(during);
       expect(await motions(editor.page)).toEqual([]);
@@ -3789,6 +4020,14 @@ describe('Astro + private Alchemy Worker + D1 + Domain Durable Object', () => {
       );
       expect(await motions(owner.page)).toEqual([createdEdge]);
 
+      const activeDraws = () =>
+        editor.page.evaluate(
+          () =>
+            Array.from(document.querySelectorAll('[data-flow-edge-stroke]')).flatMap((stroke) =>
+              stroke.getAnimations(),
+            ).length,
+        );
+      expect(await activeDraws()).toBe(1);
       const connect = async (
         id: string,
         source: string,
@@ -3813,6 +4052,7 @@ describe('Astro + private Alchemy Worker + D1 + Domain Durable Object', () => {
       await editor.page.getByRole('button', { name: 'My preferences' }).click();
       await editor.page.getByLabel('Board motion').selectOption('reduce');
       await editor.page.keyboard.press('Escape');
+      await browserExpect.poll(activeDraws).toBe(0);
       await connect('reduced-edge', 'c', 'd', 2);
       await browserExpect.poll(() => motions(owner.page)).toEqual([createdEdge, 'reduced-edge']);
       await browserExpect(

@@ -13,6 +13,32 @@ type AgentPeer = Readonly<{
 
 export type AgentFocusBadge = Readonly<{ nodeId: string; position: Point; names: string }>;
 
+type Connection = AgentPeer & Readonly<{ actorId: string; connectionId: string; seenAt: number }>;
+
+/** Keep transport entries intact for cursor rendering. Only the roster groups tabs. */
+export function roster(peers: readonly Connection[], generation: string) {
+  const groups = new Map<string, Connection[]>();
+  for (const peer of peers) {
+    const key = peer.kind + ':' + peer.actorId;
+    const group = groups.get(key);
+    if (group) group.push(peer);
+    else groups.set(key, [peer]);
+  }
+  const entries = Array.from(groups, ([key, connections]) => {
+    const own = connections.find((peer) => peer.connectionId === generation);
+    const peer = own ?? connections.reduce((a, b) => (a.seenAt > b.seenAt ? a : b));
+    const suffix = connections.length > 1 ? ' · ' + connections.length + ' connections' : '';
+    return { key, kind: peer.kind, label: peerLabel(peer, Boolean(own)) + suffix };
+  });
+  const agents = entries.filter((entry) => entry.kind === 'agent').length;
+  const people = entries.length - agents;
+  const summary = [
+    people === 1 ? '1 person' : people + ' people',
+    agents === 1 ? '1 agent' : agents + ' agents',
+  ].join(' · ');
+  return { entries, summary };
+}
+
 /** A node's world position: node positions are relative to their parent group. */
 export function worldPosition(byId: ReadonlyMap<string, BadgeNode>, node: BadgeNode): Point | null {
   let x = node.position.x;

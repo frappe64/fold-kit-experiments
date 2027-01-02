@@ -27,6 +27,7 @@ export default Alchemy.Stack(
         include: [
           'src/**',
           'public/**',
+          'tools/**',
           'astro.config.ts',
           'package.json',
           'tsconfig.json',

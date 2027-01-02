@@ -3,11 +3,11 @@ import { visuallyHidden } from '@opsydyn/foldkit-zloz/effect-ui';
 import { Effect, Schema, Stream } from 'effect';
 import { Component, Mount } from 'effect/ui';
 
-import { historyAllowsMessage } from './history';
+import { historyAllowsMessage } from './history-policy';
 import { Message } from './message';
 import { BackgroundStyle, type Model } from './model';
 import { architectureNativePanel } from './native-panel';
-import { settingCheckbox } from './native-settings';
+import { settingCheckbox } from './setting-checkbox';
 
 type GraphActions = Readonly<{
   model: Pick<

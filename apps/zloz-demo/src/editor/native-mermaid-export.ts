@@ -2,7 +2,7 @@ import { mermaidExportSource, mermaidPreview } from './mermaid-preview';
 import { Message } from './message';
 import type { Model } from './model';
 import { architectureNativePanel } from './native-panel';
-import { settingCheckbox } from './native-settings';
+import { settingCheckbox } from './setting-checkbox';
 
 export const nativeMermaidExport = architectureNativePanel<
   Pick<

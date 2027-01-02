@@ -10,7 +10,7 @@ import {
 
 import * as Ddd from '../src/editor/ddd';
 import { domainRoutes } from '../src/editor/ddd-routes';
-import { connectionEndpoints } from '../src/editor/native-connections';
+import { connectionEndpoints, relationshipTrace } from '../src/editor/native-connections';
 import { add, empty, orderBoard } from './ddd-fixture';
 
 test('context maps retain subdomains, direction and SDK relationship semantics through the shared codec', () => {
@@ -101,6 +101,11 @@ test('a partnership cannot be duplicated from the opposite context', () => {
   expect(connectionEndpoints(saved.graph.edges[0]!, 'Orders', 'Billing')).toBe(
     'Orders and Billing',
   );
+  const trace = relationshipTrace(saved.graph.edges, 'partnership', []);
+  expect(trace?.ends.get('Orders')).toBe('peer');
+  expect(trace?.ends.get('Billing')).toBe('peer');
+  expect(relationshipTrace(saved.graph.edges, 'removed', ['partnership'])).toEqual(trace);
+  expect(relationshipTrace(saved.graph.edges, null, [])).toBeUndefined();
   expect(Ddd.relationships(saved, draft(1)).edge).toBeUndefined();
 });
 

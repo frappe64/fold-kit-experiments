@@ -1,7 +1,7 @@
 import { visuallyHidden } from '@opsydyn/foldkit-zloz/effect-ui';
 import { Schema } from 'effect';
 
-import { historyAllowsMessage } from './history';
+import { historyAllowsMessage } from './history-policy';
 import { Message } from './message';
 import { SearchScope, type Model } from './model';
 import { architectureNativePanel } from './native-panel';

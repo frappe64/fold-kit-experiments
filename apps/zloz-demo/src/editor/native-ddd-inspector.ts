@@ -5,7 +5,7 @@ import { Message } from './message';
 import type { Model } from './model';
 import { modelSessionBusy } from './model-sessions';
 import { architectureNativePanel } from './native-panel';
-import { settingCheckbox } from './native-settings';
+import { settingCheckbox } from './setting-checkbox';
 
 export const nativeDddInspector = architectureNativePanel<Model>((h, model, request) => {
   const context = workbenchDddControls(model);

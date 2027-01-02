@@ -1,0 +1,4 @@
+interface:
+  display_name: "Zloz Design"
+  short_description: "Design and audit Zloz collaborative boards"
+  default_prompt: "Use $zloz-design to audit the Teams board for visual clarity, keyboard access, motion and shared-state safety."
