@@ -367,6 +367,7 @@ test('root tests include the hook while strict checks and workspace tests stay i
     'bun tools/ci-scope.ts --except zloz-team',
     'bunx --no-install playwright install --with-deps --only-shell chromium',
     'bun run ci:tasks',
+    'bun tools/ci-cache.ts',
   ]);
   expect(commands[2]['working-directory']).toBe('apps/zloz-team');
 });

@@ -1,5 +1,28 @@
 # ADR 0134 — Run the check in three jobs and let pull requests read main's cache
 
+## Update for repeated PR runs (2027-01-02)
+
+Two successive green runs of PR #357 each spent over five minutes running
+`zloz-team:test` with the same reported hash, `e8ee5baa`. Both restored main's
+archive. Neither could reuse the other run's results.
+
+For each of `tasks`, `teams` and `integration`, restore the exact
+`moon-pr-<number>-<job>-<merge SHA>` key, then the latest for that PR and job,
+then the existing `moon-<job>-` prefix from main. GitHub scopes PR writes to
+the merge ref. Save only successful jobs that ran and missed the exact key.
+Keep only blobs and manifests. Moon still checks each task's inputs. Pushes
+keep the full write-only verification and the original keys.
+
+Each job summary shows the archive source, Moon wall time and per-task timings.
+Hits are cached tasks. Misses are successful executions that attempted caching.
+Bypassed tasks include write-only verification and tasks with caching disabled.
+Other outcomes retain their status. Parallel task times overlap. The Moon
+duration excludes Actions archive transfer and setup. Inspect those steps
+separately when comparing total job times. To revert PR reuse, remove the PR
+restore prefix, use a fresh lookup key and restrict saves to pushes again.
+
+## Original decision
+
 Accepted on 2026-11-29 for CI. It takes up three items
 [ADR 0133](0133-scope-a-pull-request-to-the-projects-it-affects.md) left undone and
 replaces its ninth decision. Review when a release train is held up by the length of
